@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Freigabe · KPÖ Presse-Radar</title>
+<style>
+  :root { --rot:#c8102e; --tx:#1d1d1f; --mt:#6b6b70; --ln:#e3e3e6; --ok:#1d7a3a; --okbg:#e6f4ea; }
+  body { margin:0; background:#f6f6f7; color:var(--tx); font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header { background:var(--rot); color:#fff; padding:14px 20px; font-weight:700; }
+  main { max-width:760px; margin:20px auto; padding:0 16px 40px; }
+  .karte { background:#fff; border:1px solid var(--ln); border-radius:12px; padding:22px; margin-bottom:14px; }
+  .klein { font-size:13px; color:var(--mt); }
+  .text p { margin:0 0 12px; font-family: Arial, sans-serif; font-size:16px; line-height:1.5; }
+  textarea { width:100%; box-sizing:border-box; min-height:90px; padding:10px; border:1px solid var(--ln); border-radius:8px; font:inherit; }
+  button { font:inherit; padding:10px 16px; border-radius:8px; border:1px solid var(--ln); background:#fff; cursor:pointer; }
+  button.ja { background:var(--ok); color:#fff; border-color:var(--ok); }
+  .fehler { color:#a00; }
+  mark { background:#fff1a8; padding:0 1px; border-radius:2px; cursor:pointer; }
+  #knopf { position:absolute; display:none; background:var(--tx); color:#fff; border:none; border-radius:8px; padding:7px 12px; font-size:14px; box-shadow:0 2px 8px rgba(0,0,0,.25); z-index:5; }
+  .kom { border-left:3px solid #f0c400; padding:6px 10px; margin:8px 0; background:#fffdf2; border-radius:0 8px 8px 0; }
+  .kom.erl { opacity:.55; border-color:var(--ln); background:#fafafa; }
+  .zitat { font-style:italic; color:var(--mt); font-size:13px; }
+  input { font:inherit; padding:8px 10px; border:1px solid var(--ln); border-radius:8px; }
+  .antwort { background:var(--okbg); color:var(--ok); padding:10px 14px; border-radius:8px; }
+</style>
+</head>
+<body>
+<header>KPÖ · Aussendung zur Freigabe</header>
+<main>
+  <div id="hilfe" class="karte klein" hidden>Zum Kommentieren eine Textstelle markieren und auf „Kommentieren“ tippen. Dein Name: <input id="name" placeholder="z. B. Tobias" style="max-width:180px"></div>
+  <div id="inhalt" class="karte">Lädt …</div>
+  <div id="kommentarBox" class="karte" hidden>
+    <b>Kommentar</b>
+    <div id="kStelle" class="zitat" style="margin:6px 0"></div>
+    <textarea id="kText" placeholder="z. B. Hier bitte das Datum ergänzen"></textarea>
+    <p style="display:flex;gap:8px;margin:10px 0 0"><button class="ja" id="kSpeichern">Kommentar speichern</button><button id="kAbbrechen">Abbrechen</button></p>
+  </div>
+  <div id="kommentare" class="karte" hidden></div>
+  <button id="knopf">Kommentieren</button>
+  <div id="frage" class="karte" hidden>
+    <b>Passt die Aussendung so?</b>
+    <p class="klein">Einzelne Stellen kommentierst du direkt im Text. Hier ist Platz für eine allgemeine Anmerkung.</p>
+    <textarea id="kommentar" placeholder="Allgemeine Anmerkung (optional)"></textarea>
+    <p style="display:flex;gap:8px;flex-wrap:wrap;margin:12px 0 0">
+      <button class="ja" id="passt">Passt so</button>
+      <button id="aenderung">Änderung nötig</button>
+    </p>
+    <p id="status" class="klein"></p>
+  </div>
+</main>
+<script type="module">
+import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
+const sb = createClient('https://jxigkyyfuruwzljybvcy.supabase.co', 'sb_publishable_eaeAJIQ0zhpZtiVWSPRJ5A_qhAo0T5b');
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
+const token = new URLSearchParams(location.search).get('t');
+
+function absaetze(text) {
+  const fett = /^(Veranstaltungseckdaten|Service & Erreichbarkeit|Bildhinweis|Rückfragehinweis):?$/;
+  return String(text || '').split(/\n\s*\n/).map((abs, i) => {
+    const zeilen = abs.split('\n');
+    const om = zeilen[0].match(/^([A-ZÄÖÜ\/\- ]{3,}\.)\s/);
+    return '<p>' + zeilen.map((z, j) => {
+      if (i === 0) return `<b><i>${esc(z)}</i></b>`;
+      if (j === 0 && om) return `<b>${esc(om[1])}</b> ${esc(z.slice(om[0].length))}`;
+      if (fett.test(z.trim()) || (zeilen.length === 1 && z.length < 90 && !/[.!?“"]$/.test(z.trim()))) return `<b>${esc(z)}</b>`;
+      return esc(z);
+    }).join('<br>') + '</p>';
+  }).join('');
+}
+
+let daten = null, liste = [], stelle = '';
+try { $('name').value = localStorage.getItem('freigabeName') || ''; } catch {}
+$('name').addEventListener('change', () => { try { localStorage.setItem('freigabeName', $('name').value); } catch {} });
+
+function markieren() {
+  const box = document.querySelector('.text'); if (!box || !daten) return;
+  box.innerHTML = absaetze(daten.text);
+  for (const k of liste.filter((k) => k.stelle && !k.erledigt)) {
+    const walker = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
+    let n; while ((n = walker.nextNode())) {
+      const i = n.data.indexOf(k.stelle);
+      if (i >= 0) { const r = document.createRange(); r.setStart(n, i); r.setEnd(n, i + k.stelle.length);
+        const m = document.createElement('mark'); m.title = k.kommentar; m.dataset.k = k.id; r.surroundContents(m); break; }
+    }
+  }
+}
+function kommentareZeigen() {
+  $('kommentare').hidden = !liste.length;
+  $('kommentare').innerHTML = '<b>Kommentare</b>' + liste.map((k) => `<div class="kom ${k.erledigt ? 'erl' : ''}" id="k-${k.id}">
+    ${k.stelle ? `<div class="zitat">„${esc(k.stelle)}“</div>` : ''}${esc(k.kommentar)}
+    <div class="klein">${esc(k.von || 'ohne Name')} · ${new Date(k.erstellt_am).toLocaleString('de-AT', { day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit' })}${k.erledigt ? ' · erledigt' : ''}</div></div>`).join('');
+  markieren();
+}
+async function kommentareLaden() {
+  const { data } = await sb.rpc('freigabe_kommentare', { p_token: token });
+  liste = data || []; kommentareZeigen();
+}
+// Markieren → Knopf „Kommentieren“
+function auswahlPruefen() {
+  const s = window.getSelection(); const txt = s && s.toString().trim();
+  const box = document.querySelector('.text');
+  if (!txt || !box || !box.contains(s.anchorNode)) { $('knopf').style.display = 'none'; return; }
+  const r = s.getRangeAt(0).getBoundingClientRect();
+  stelle = txt.replace(/\s+/g, ' ').slice(0, 1000);
+  $('knopf').style.left = (window.scrollX + r.left + r.width / 2 - 50) + 'px';
+  $('knopf').style.top = (window.scrollY + r.bottom + 8) + 'px';
+  $('knopf').style.display = 'block';
+}
+document.addEventListener('mouseup', () => setTimeout(auswahlPruefen, 10));
+document.addEventListener('selectionchange', () => setTimeout(auswahlPruefen, 300));
+$('knopf').addEventListener('mousedown', (e) => e.preventDefault());
+$('knopf').addEventListener('click', () => {
+  $('knopf').style.display = 'none';
+  $('kStelle').textContent = '„' + stelle + '“'; $('kText').value = '';
+  $('kommentarBox').hidden = false; $('kText').focus();
+  $('kommentarBox').scrollIntoView({ behavior: 'smooth', block: 'center' });
+});
+$('kAbbrechen').addEventListener('click', () => { $('kommentarBox').hidden = true; });
+$('kSpeichern').addEventListener('click', async () => {
+  if (!$('kText').value.trim()) return;
+  const { error } = await sb.rpc('freigabe_kommentieren', { p_token: token, p_stelle: stelle, p_kommentar: $('kText').value, p_von: $('name').value });
+  if (error) { alert(error.message); return; }
+  $('kommentarBox').hidden = true; window.getSelection().removeAllRanges(); kommentareLaden();
+});
+document.addEventListener('click', (e) => { if (e.target.dataset.k) document.getElementById('k-' + e.target.dataset.k)?.scrollIntoView({ behavior: 'smooth', block: 'center' }); });
+
+async function laden() {
+  if (!token) { $('inhalt').innerHTML = '<span class="fehler">Der Link ist unvollständig.</span>'; return; }
+  const { data, error } = await sb.rpc('freigabe_lesen', { p_token: token });
+  if (error) { $('inhalt').innerHTML = `<span class="fehler">${esc(error.message)}</span>`; return; }
+  $('inhalt').innerHTML = `<p class="klein">${esc(data.einheit)}${data.empfaenger ? ' · für ' + esc(data.empfaenger) : ''}</p>
+    <h1 style="font-family:Arial,sans-serif;font-size:22px;margin:4px 0 16px">${esc(data.titel)}</h1>
+    <div class="text">${absaetze(data.text)}</div>`;
+  daten = data; $('frage').hidden = false; $('hilfe').hidden = false;
+  kommentareLaden();
+  if (data.entscheidung) {
+    $('status').innerHTML = `<span class="antwort">Deine Antwort: ${data.entscheidung === 'passt' ? 'Passt so' : 'Änderung nötig'}${data.kommentar ? ' – „' + esc(data.kommentar) + '“' : ''}. Du kannst sie jederzeit ändern.</span>`;
+    $('kommentar').value = data.kommentar || '';
+  }
+}
+async function antworten(entscheidung) {
+  $('status').textContent = 'Wird gespeichert …';
+  const { error } = await sb.rpc('freigabe_antworten', { p_token: token, p_entscheidung: entscheidung, p_kommentar: $('kommentar').value });
+  $('status').innerHTML = error ? `<span class="fehler">${esc(error.message)}</span>` : `<span class="antwort">Danke! Deine Antwort ist angekommen.</span>`;
+}
+$('passt').addEventListener('click', () => antworten('passt'));
+$('aenderung').addEventListener('click', () => antworten('aenderung'));
+laden();
+</script>
+</body>
+</html>
