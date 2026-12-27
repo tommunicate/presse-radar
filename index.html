@@ -869,44 +869,64 @@ $('btnSheet').addEventListener('click', async () => {
 
 // ---------- Formatierte Fassung (Kopieren mit Formatierung, Google Docs, Freigabe-Seite) ----------
 const FREIGABE_BASIS = (location.protocol.startsWith('http') ? location.origin : 'https://presse.tommunicate.com') + '/freigabe.html';
-function pressHtml(titel, text, ganzesDokument) {
-  const e = (s) => esc(s);
-  const fett = /^(Veranstaltungseckdaten|Service & Erreichbarkeit|Bildhinweis|Rückfragehinweis):?$/;
-  const P = 'margin:0 0 10pt 0;font-family:Arial,sans-serif;font-size:11pt;line-height:1.4';
-  const teile = [`<p style="${P};font-size:14pt;font-weight:bold"><b>${e(titel)}</b></p>`];
-  text.split(/\n\s*\n/).forEach((abs, i) => {
-    const zeilen = abs.split('\n');
-    const om = zeilen[0].match(/^([A-ZÄÖÜ\/\- ]{3,}\.)\s/);
-    const html = zeilen.map((z, j) => {
-      if (i === 0) return `<b><i>${e(z)}</i></b>`;
-      if (j === 0 && om) return `<b>${e(om[1])}</b> ${e(z.slice(om[0].length))}`;
-      if (fett.test(z.trim()) || (zeilen.length === 1 && z.length < 90 && !/[.!?“"]$/.test(z.trim()))) return `<b>${e(z)}</b>`;
-      return e(z);
-    }).join('<br>');
-    teile.push(`<p style="${P}${i === 0 ? ';font-weight:bold;font-style:italic' : ''}">${html}</p>`);
+// Aufbau einer KPÖ-Aussendung wie in den Vorlagen (Google Doc „PA Pizza Comunista“):
+// Titel 26 pt fett dunkelrot · Vorspann fett-kursiv · Zwischenüberschriften 20 pt · Ortsmarke normal ·
+// „Name, Funktion, sagt:“ Name/Funktion fett · Zitate kursiv · Eckdaten-Etiketten fett · Hinweis für Medien kursiv · Arial 11 pt
+const PR_LABEL = /^(Veranstaltungseckdaten|Was|Wann|Wo|Eintritt|Hinweis für Medien|Hinweis für die Medien|Bildhinweis|Rückfragehinweis|Rückfragen|Kontakt|Service & Erreichbarkeit|Anmeldung|Treffpunkt|Ort|Zeit|Datum)\s*:\s*(.*)$/;
+function pressBloecke(titel, text) {
+  const bl = [{ art: 'titel', zeilen: [[{ t: String(titel || '') }]] }];
+  let kursivNaechste = false;
+  String(text || '').replace(/\r/g, '').split(/\n\s*\n/).forEach((abs, i) => {
+    const zeilen = abs.split('\n').filter((z) => z.trim() !== '');
+    if (!zeilen.length) return;
+    if (i === 0) { bl.push({ art: 'vorspann', zeilen: zeilen.map((z) => [{ t: z, b: true, i: true }]) }); return; }
+    const z0 = zeilen[0].trim();
+    if (zeilen.length === 1 && z0.length < 100 && !/[.!?“"»:]$/.test(z0) && !PR_LABEL.test(z0)) { bl.push({ art: 'ueberschrift', zeilen: [[{ t: z0 }]] }); return; }
+    const zitat = /^[„"»]/.test(z0);
+    bl.push({ art: zitat ? 'zitat' : 'absatz', zeilen: zeilen.map((z) => {
+      const m = z.match(PR_LABEL);
+      if (m) {
+        const k = z.indexOf(':'), rest = z.slice(k + 1), kursiv = /^Hinweis für/.test(m[1]);
+        kursivNaechste = kursiv && !m[2].trim();
+        return [{ t: z.slice(0, k + 1), b: true }, ...(rest.trim() ? [{ t: rest, i: kursiv }] : [])];
+      }
+      if (kursivNaechste) { kursivNaechste = false; return [{ t: z, i: true }]; }
+      if (zitat) return [{ t: z, i: true }];
+      const s = z.match(/^(.{5,160}), ([^,„“"]{2,80}):\s*$/);
+      if (s) return [{ t: s[1], b: true }, { t: ', ' + s[2] + ':' }];
+      return [{ t: z }];
+    }) });
   });
-  const inhalt = teile.join('');
+  return bl;
+}
+const PR_STIL = {
+  basis: 'font-family:Arial,Helvetica,sans-serif;font-size:11pt;line-height:1.45;color:#000000',
+  titel: 'font-size:26pt;font-weight:bold;color:#990000;line-height:1.2;margin:0 0 14pt 0',
+  ueberschrift: 'font-size:20pt;font-weight:normal;line-height:1.25;margin:16pt 0 8pt 0',
+  absatz: 'margin:0 0 11pt 0',
+};
+function pressHtmlTeile(titel, text, ohneTitel) {
+  const e = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  return pressBloecke(titel, text).filter((b) => !(ohneTitel && b.art === 'titel')).map((b) => {
+    const inhalt = b.zeilen.map((z) => z.map((r) => { let h = e(r.t); if (r.i) h = '<i>' + h + '</i>'; if (r.b) h = '<b>' + h + '</b>'; return h; }).join('')).join('<br>');
+    if (b.art === 'titel') return '<h1 style="' + PR_STIL.basis + ';' + PR_STIL.titel + '">' + inhalt + '</h1>';
+    if (b.art === 'ueberschrift') return '<h2 style="' + PR_STIL.basis + ';' + PR_STIL.ueberschrift + '">' + inhalt + '</h2>';
+    return '<p style="' + PR_STIL.basis + ';' + PR_STIL.absatz + '">' + inhalt + '</p>';
+  }).join('');
+}
+function pressHtml(titel, text, ganzesDokument) {
+  const inhalt = pressHtmlTeile(titel, text);
   return ganzesDokument ? `<html><head><meta charset="utf-8"></head><body style="font-family:Arial,sans-serif;font-size:11pt">${inhalt}</body></html>` : `<div style="font-family:Arial,sans-serif;font-size:11pt">${inhalt}</div>`;
 }
 
 // ---------- Word-Export ----------
 async function wordDatei(titel, text) {
   const d = await import('https://cdn.jsdelivr.net/npm/docx@9.5.1/+esm');
-  const fett = /^(Veranstaltungseckdaten|Service & Erreichbarkeit|Bildhinweis|Rückfragehinweis):?$/;
-  const absaetze = text.split(/\n\s*\n/);
-  const kinder = [new d.Paragraph({ heading: d.HeadingLevel.HEADING_1, children: [new d.TextRun({ text: titel, bold: true })] })];
-  absaetze.forEach((abs, i) => {
-    const zeilen = abs.split('\n');
-    const ortsmarke = zeilen[0].match(/^([A-ZÄÖÜ\/\- ]{3,}\.)\s/);
-    kinder.push(new d.Paragraph({ spacing: { after: 160 }, children: zeilen.flatMap((z, j) => {
-      const runs = [];
-      if (j > 0) runs.push(new d.TextRun({ break: 1 }));
-      if (i === 0) runs.push(new d.TextRun({ text: z, bold: true, italics: true }));                 // Vorspann
-      else if (j === 0 && ortsmarke) { runs.push(new d.TextRun({ text: ortsmarke[1] + ' ', bold: true })); runs.push(new d.TextRun(z.slice(ortsmarke[0].length))); }
-      else if (fett.test(z.trim()) || (zeilen.length === 1 && z.length < 90 && !/[.!?“"]$/.test(z.trim()))) runs.push(new d.TextRun({ text: z, bold: true }));   // Zwischenüberschrift
-      else runs.push(new d.TextRun(z));
-      return runs;
-    }) }));
+  const kinder = pressBloecke(titel, text).map((b) => {
+    const runs = b.zeilen.flatMap((z, j) => [...(j > 0 ? [new d.TextRun({ break: 1 })] : []), ...z.map((r) => new d.TextRun({ text: r.t, bold: !!r.b, italics: !!r.i }))]);
+    if (b.art === 'titel') return new d.Paragraph({ spacing: { after: 280 }, children: [new d.TextRun({ text: b.zeilen[0][0].t, bold: true, size: 52, color: '990000' })] });
+    if (b.art === 'ueberschrift') return new d.Paragraph({ spacing: { before: 320, after: 160 }, children: [new d.TextRun({ text: b.zeilen[0][0].t, size: 40 })] });
+    return new d.Paragraph({ spacing: { after: 220 }, children: runs });
   });
   const doc = new d.Document({ styles: { default: { document: { run: { font: 'Arial', size: 22 } } } }, sections: [{ children: kinder }] });
   const blob = await d.Packer.toBlob(doc);

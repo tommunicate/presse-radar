@@ -12,7 +12,7 @@
   main { max-width:760px; margin:20px auto; padding:0 16px 40px; }
   .karte { background:#fff; border:1px solid var(--ln); border-radius:12px; padding:22px; margin-bottom:14px; }
   .klein { font-size:13px; color:var(--mt); }
-  .text p { margin:0 0 12px; font-family: Arial, sans-serif; font-size:16px; line-height:1.5; }
+  .text p, .text h2 { font-family: Arial, sans-serif !important; } .text p { font-size:16px !important; } .text h2 { font-size:22px !important; }
   textarea { width:100%; box-sizing:border-box; min-height:90px; padding:10px; border:1px solid var(--ln); border-radius:8px; font:inherit; }
   button { font:inherit; padding:10px 16px; border-radius:8px; border:1px solid var(--ln); background:#fff; cursor:pointer; }
   button.ja { background:var(--ok); color:#fff; border-color:var(--ok); }
@@ -63,19 +63,52 @@ const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
 const token = new URLSearchParams(location.search).get('t');
 
-function absaetze(text) {
-  const fett = /^(Veranstaltungseckdaten|Service & Erreichbarkeit|Bildhinweis|Rückfragehinweis):?$/;
-  return String(text || '').split(/\n\s*\n/).map((abs, i) => {
-    const zeilen = abs.split('\n');
-    const om = zeilen[0].match(/^([A-ZÄÖÜ\/\- ]{3,}\.)\s/);
-    return '<p>' + zeilen.map((z, j) => {
-      if (i === 0) return `<b><i>${esc(z)}</i></b>`;
-      if (j === 0 && om) return `<b>${esc(om[1])}</b> ${esc(z.slice(om[0].length))}`;
-      if (fett.test(z.trim()) || (zeilen.length === 1 && z.length < 90 && !/[.!?“"]$/.test(z.trim()))) return `<b>${esc(z)}</b>`;
-      return esc(z);
-    }).join('<br>') + '</p>';
+// Aufbau einer KPÖ-Aussendung wie in den Vorlagen (Google Doc „PA Pizza Comunista“):
+// Titel 26 pt fett dunkelrot · Vorspann fett-kursiv · Zwischenüberschriften 20 pt · Ortsmarke normal ·
+// „Name, Funktion, sagt:“ Name/Funktion fett · Zitate kursiv · Eckdaten-Etiketten fett · Hinweis für Medien kursiv · Arial 11 pt
+const PR_LABEL = /^(Veranstaltungseckdaten|Was|Wann|Wo|Eintritt|Hinweis für Medien|Hinweis für die Medien|Bildhinweis|Rückfragehinweis|Rückfragen|Kontakt|Service & Erreichbarkeit|Anmeldung|Treffpunkt|Ort|Zeit|Datum)\s*:\s*(.*)$/;
+function pressBloecke(titel, text) {
+  const bl = [{ art: 'titel', zeilen: [[{ t: String(titel || '') }]] }];
+  let kursivNaechste = false;
+  String(text || '').replace(/\r/g, '').split(/\n\s*\n/).forEach((abs, i) => {
+    const zeilen = abs.split('\n').filter((z) => z.trim() !== '');
+    if (!zeilen.length) return;
+    if (i === 0) { bl.push({ art: 'vorspann', zeilen: zeilen.map((z) => [{ t: z, b: true, i: true }]) }); return; }
+    const z0 = zeilen[0].trim();
+    if (zeilen.length === 1 && z0.length < 100 && !/[.!?“"»:]$/.test(z0) && !PR_LABEL.test(z0)) { bl.push({ art: 'ueberschrift', zeilen: [[{ t: z0 }]] }); return; }
+    const zitat = /^[„"»]/.test(z0);
+    bl.push({ art: zitat ? 'zitat' : 'absatz', zeilen: zeilen.map((z) => {
+      const m = z.match(PR_LABEL);
+      if (m) {
+        const k = z.indexOf(':'), rest = z.slice(k + 1), kursiv = /^Hinweis für/.test(m[1]);
+        kursivNaechste = kursiv && !m[2].trim();
+        return [{ t: z.slice(0, k + 1), b: true }, ...(rest.trim() ? [{ t: rest, i: kursiv }] : [])];
+      }
+      if (kursivNaechste) { kursivNaechste = false; return [{ t: z, i: true }]; }
+      if (zitat) return [{ t: z, i: true }];
+      const s = z.match(/^(.{5,160}), ([^,„“"]{2,80}):\s*$/);
+      if (s) return [{ t: s[1], b: true }, { t: ', ' + s[2] + ':' }];
+      return [{ t: z }];
+    }) });
+  });
+  return bl;
+}
+const PR_STIL = {
+  basis: 'font-family:Arial,Helvetica,sans-serif;font-size:11pt;line-height:1.45;color:#000000',
+  titel: 'font-size:26pt;font-weight:bold;color:#990000;line-height:1.2;margin:0 0 14pt 0',
+  ueberschrift: 'font-size:20pt;font-weight:normal;line-height:1.25;margin:16pt 0 8pt 0',
+  absatz: 'margin:0 0 11pt 0',
+};
+function pressHtmlTeile(titel, text, ohneTitel) {
+  const e = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  return pressBloecke(titel, text).filter((b) => !(ohneTitel && b.art === 'titel')).map((b) => {
+    const inhalt = b.zeilen.map((z) => z.map((r) => { let h = e(r.t); if (r.i) h = '<i>' + h + '</i>'; if (r.b) h = '<b>' + h + '</b>'; return h; }).join('')).join('<br>');
+    if (b.art === 'titel') return '<h1 style="' + PR_STIL.basis + ';' + PR_STIL.titel + '">' + inhalt + '</h1>';
+    if (b.art === 'ueberschrift') return '<h2 style="' + PR_STIL.basis + ';' + PR_STIL.ueberschrift + '">' + inhalt + '</h2>';
+    return '<p style="' + PR_STIL.basis + ';' + PR_STIL.absatz + '">' + inhalt + '</p>';
   }).join('');
 }
+function absaetze(text) { return pressHtmlTeile('', text, true); }
 
 let daten = null, liste = [], stelle = '';
 try { $('name').value = localStorage.getItem('freigabeName') || ''; } catch {}
@@ -83,7 +116,7 @@ $('name').addEventListener('change', () => { try { localStorage.setItem('freigab
 
 function markieren() {
   const box = document.getElementById('dok'); if (!box || !daten) return;
-  box.innerHTML = `<h1 style="font-family:Arial,sans-serif;font-size:22px;margin:4px 0 16px">${esc(daten.titel)}</h1><div class="text">${absaetze(daten.text)}</div>`;
+  box.innerHTML = `<h1 style="font-family:Arial,sans-serif;font-size:26px;font-weight:bold;color:#990000;line-height:1.2;margin:4px 0 16px">${esc(daten.titel)}</h1><div class="text">${absaetze(daten.text)}</div>`;
   for (const k of liste.filter((k) => k.stelle && !k.erledigt)) {
     const walker = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
     let n; while ((n = walker.nextNode())) {
