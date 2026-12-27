@@ -131,6 +131,7 @@
           <input id="vtDatei" type="file" accept=".csv,.xlsx,.xls">
           <select id="vtZiel"></select>
           <input id="vtNeuName" placeholder="Name des neuen Verteilers" hidden>
+          <select id="vtGebietNeu" hidden></select>
           <button class="primar" id="vtImport">Hochladen</button>
         </div>
         <div id="vtStatus" class="klein" role="status"></div>
@@ -140,6 +141,7 @@
     <section id="tab-einstellungen" hidden>
       <div class="karte">
         <h3 style="margin-top:0">Versand</h3>
+        <p id="pfGebietZeile" class="zeile" style="justify-content:flex-start;gap:8px" hidden><b>Einstellungen für:</b> <select id="pfGebiet"></select> <span class="klein">Jeder Bezirk hat eigenes Postfach, eigene Mailvorlage und Signatur.</span></p>
         <p class="klein" style="margin-top:0">Aussendungen gehen direkt aus dem Postfach der Einheit raus, z. B. penzing@kpoe.at. Das Passwort liegt verschlüsselt auf dem Server und ist in der App nicht mehr lesbar.</p>
         <form id="formPostfach" class="zeile" style="justify-content:flex-start;gap:8px;flex-wrap:wrap">
           <input id="pfName" placeholder="Absendername, z. B. KPÖ Penzing" required style="min-width:220px">
@@ -154,12 +156,20 @@
       </div>
       <div class="karte">
         <h3 style="margin-top:0">Mailvorlage</h3>
-        <p class="klein" style="margin-top:0">So beginnt und endet jede Aussendungs-Mail. Der Begleittext ist für alle Empfänger gleich und muss vor dem Versand eingetragen sein. Anrede, Grußformel und Signatur aus dem Verteiler (CSV) haben Vorrang, sonst gilt, was hier steht.</p>
-        <form id="formVorlage" style="display:grid;gap:8px;max-width:720px">
-          <label class="klein">Anrede (wenn im Verteiler leer)<input id="mvAnrede" placeholder="Sehr geehrte Damen und Herren," style="width:100%"></label>
-          <label class="klein">Begleittext (Pflicht)<textarea id="mvText" rows="3" placeholder="z. B. anbei übermitteln wir Ihnen unsere aktuelle Presseaussendung mit der Bitte um Veröffentlichung." style="width:100%"></textarea></label>
+        <p class="klein" style="margin-top:0">So beginnt und endet jede Aussendungs-Mail. Der Begleittext ist für alle Empfänger gleich und muss vor dem Versand eingetragen sein. Begleittext und Signatur sind für alle gleich; die Anrede setzt sich pro Kontakt aus dem Verteiler zusammen.</p>
+        <form id="formVorlage" style="display:grid;gap:8px;max-width:760px">
+          <label class="klein">Anrede-Zeile <input id="mvAnrede" placeholder="{{Anrede}} {{Name}}," style="width:100%"></label>
+          <span class="klein" style="margin-top:-4px">Platzhalter aus dem Verteiler: {{Anrede}}, {{Name}}, {{Medium}}. Leer = „{{Anrede}} {{Name}},“ – fehlt beides, steht „Sehr geehrte Damen und Herren,“.</span>
+          <label class="klein">Begleittext (Pflicht)<textarea id="mvText" rows="3" placeholder="bitte beachten Sie nachstehende Aussendung der KPÖ … in Ihrer Berichterstattung." style="width:100%"></textarea></label>
           <label class="klein">Grußformel (wenn im Verteiler leer)<input id="mvGruss" placeholder="Mit freundlichen Grüßen" style="width:100%"></label>
-          <label class="klein">Signatur (wenn im Verteiler leer)<textarea id="mvSignatur" rows="3" placeholder="Name&#10;Funktion&#10;Mail · Telefon" style="width:100%"></textarea></label>
+          <div class="klein">Signatur (mit Logo, Links, Formatierung – z. B. aus Thunderbird hineinkopieren)</div>
+          <div id="mvSig" contenteditable="true" style="min-height:110px;border:1px solid var(--ln);border-radius:8px;padding:10px;background:#fff;font-family:Arial,sans-serif;font-size:11pt"></div>
+          <textarea id="mvSigHtml" rows="8" style="width:100%;font-family:monospace;font-size:12px" hidden></textarea>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+            <label class="knopf" style="border:1px solid var(--ln);border-radius:8px;padding:5px 10px;cursor:pointer">Logo/Bild einfügen<input id="mvSigBild" type="file" accept="image/*" hidden></label>
+            <button type="button" id="mvSigQuelle">HTML-Code bearbeiten</button>
+            <span class="klein">Bilder werden hochgeladen und als Link eingebunden, damit sie in jedem Mailprogramm erscheinen.</span>
+          </div>
           <div><button class="primar" type="submit">Mailvorlage speichern</button> <span id="mvStatus" class="klein" role="status"></span></div>
         </form>
       </div>
@@ -587,13 +597,17 @@ async function oeffnen(aussendungId, hinweise) {
     sb.from('zitat').select('id,text,freigegeben,zitatgeber(vorname,nachname,funktion)').eq('variante_id', v.id),
     sb.from('ki_nutzung').select('id', { count: 'exact', head: true }).eq('variante_id', v.id).eq('art', 'ueberarbeitung'),
   ]);
-  const [{ data: vts }, { data: vss }, { data: pf }, { data: mv }] = await Promise.all([
+  const [{ data: vts }, { data: vss }, { data: pfs }, { data: mvs }, { data: fotos }] = await Promise.all([
     sb.from('verteiler').select('id,name,gebiet_code,kontakt(count)').eq('organisation_id', $('einheit').value).order('name'),
     sb.from('versand').select('id,zeit,betreff,anzahl,gesendet,fehler,status,verteiler(name)').eq('variante_id', v.id).neq('status', 'test').order('zeit'),
-    sb.from('postfach').select('email,geprueft_am').eq('organisation_id', $('einheit').value).maybeSingle(),
-    sb.from('mailvorlage').select('text').eq('organisation_id', $('einheit').value).maybeSingle()]);
+    sb.from('postfach').select('email,gebiet,geprueft_am').eq('organisation_id', $('einheit').value),
+    sb.from('mailvorlage').select('gebiet,text').eq('organisation_id', $('einheit').value),
+    sb.from('aussendung_foto').select('*').eq('aussendung_id', a.id).order('reihenfolge').order('angelegt_am')]);
+  const gb = v.gebiet_code || '';
+  const pf = (pfs || []).find((x) => gb && x.gebiet === gb) || (pfs || []).find((x) => x.gebiet === '') || null;
+  const mvText = ((mvs || []).find((x) => gb && x.gebiet === gb)?.text) || ((mvs || []).find((x) => x.gebiet === '')?.text) || '';
   const { data: links } = await sb.from('freigabe_link').select('token,empfaenger,erstellt_am,entscheidung,kommentar,beantwortet_am,freigabe_kommentar(id,stelle,kommentar,vorschlag,von,erstellt_am,erledigt)').eq('variante_id', v.id).order('erstellt_am');
-  offen = { a, v, vs, gebiete: (og || []).map((g) => g.gebiet_code), fassungen: f.data || [], zitate: z.data || [], frei: Math.max(0, 2 - (n.count || 0)), links: links || [], verteiler: (vts || []).map((x) => ({ ...x, anzahl: x.kontakt?.[0]?.count || 0 })), versaende: vss || [], postfach: pf, vorlageText: mv?.text || '', hinweise: hinweise || (offen && offen.a.id === aussendungId ? offen.hinweise : null) };
+  offen = { a, v, vs, gebiete: (og || []).map((g) => g.gebiet_code), fassungen: f.data || [], zitate: z.data || [], frei: Math.max(0, 2 - (n.count || 0)), links: links || [], verteiler: (vts || []).map((x) => ({ ...x, anzahl: x.kontakt?.[0]?.count || 0 })), versaende: vss || [], postfach: pf, vorlageText: mvText, fotos: fotos || [], hinweise: hinweise || (offen && offen.a.id === aussendungId ? offen.hinweise : null) };
   offen.gezeigt = offen.fassungen.length ? offen.fassungen[offen.fassungen.length - 1].nr : null;
   zeichneEntwurf();
   $('entwurf').scrollIntoView({ behavior: 'smooth' });
@@ -638,6 +652,15 @@ function zeichneEntwurf() {
         <label class="klein" style="margin-left:6px"><input type="checkbox" data-kom-erledigt="${k.id}" ${k.erledigt ? 'checked' : ''}> erledigt</label></div>`).join('')}</span>
       <button data-link-kopieren="${l.token}">Link kopieren</button></div>`).join('')}
     <div class="zeile" style="justify-content:flex-start;margin-top:6px"><input id="eEmpf" placeholder="Für wen? z. B. Tobias (optional)"> <button id="eLink">Freigabe-Link erstellen</button></div>` : ''}
+    <h4 style="margin:14px 0 6px">Fotos</h4>
+    <p class="klein" style="margin:0 0 6px">Bis zu 3 Fotos. In der Mail hängt eine verkleinerte Fassung (ca. 1 MB) an, dazu ein Link zur Originalgröße.</p>
+    <div style="display:flex;gap:12px;flex-wrap:wrap">${offen.fotos.map((f) => `<div style="border:1px solid var(--ln);border-radius:8px;padding:8px;width:220px">
+      <img src="${esc(sb.storage.from('medien').getPublicUrl(f.pfad_klein).data.publicUrl)}" alt="" style="width:100%;height:130px;object-fit:cover;border-radius:4px">
+      <input data-foto-unterschrift="${f.id}" value="${esc(f.unterschrift || '')}" placeholder="zu sehen: …" style="width:100%;margin-top:6px">
+      <input data-foto-credit="${f.id}" value="${esc(f.credit || '')}" placeholder="© KPÖ …" style="width:100%;margin-top:4px">
+      <div class="zeile" style="margin-top:4px"><span class="klein">${f.groesse_klein ? Math.round(f.groesse_klein / 1024) + ' KB im Anhang' : ''}</span><a href="#" class="klein" data-foto-weg="${f.id}">entfernen</a></div></div>`).join('')}
+      ${offen.fotos.length < 3 ? `<label style="border:1px dashed var(--ln);border-radius:8px;width:220px;min-height:120px;display:flex;align-items:center;justify-content:center;cursor:pointer" class="klein">+ Foto hinzufügen<input id="eFoto" type="file" accept="image/jpeg,image/png,image/webp" multiple hidden></label>` : ''}</div>
+    <span id="eFotoStatus" class="klein"></span>
     ${istNeueste ? `<h4 style="margin:14px 0 6px">Versenden</h4>
     ${offen.versaende.map((s) => `<div class="klein" style="margin:2px 0">${s.status === 'versendet' ? '✓' : s.status === 'laeuft' ? '…' : '⚠'} ${zeit(s.zeit)} an „${esc(s.verteiler?.name || '')}“: ${s.gesendet} von ${s.anzahl} verschickt${s.fehler ? `, <span class="fehler">${s.fehler} fehlgeschlagen</span>` : ''}${s.status === 'laeuft' ? ` <button data-versand-weiter="${s.id}">Fortsetzen</button>` : ''}</div>`).join('')}
     ${!offen.postfach ? '<p class="klein">Zuerst unter Einstellungen → Versand das Postfach der Einheit eintragen.</p>'
@@ -645,7 +668,7 @@ function zeichneEntwurf() {
       : `<div style="display:flex;gap:10px;flex-wrap:wrap;margin:6px 0">${offen.verteiler.map((x) => `<label class="klein" style="border:1px solid var(--ln);border-radius:8px;padding:6px 10px"><input type="checkbox" data-vt-wahl="${x.id}" ${(x.gebiet_code || null) === (v.gebiet_code || null) ? 'checked' : ''}> ${esc(x.name)} (${x.anzahl})</label>`).join('')}</div>
       <p style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0"><button id="eTestmail">Testmail an ${esc(offen.postfach.email)}</button> <button class="primar" id="eSenden">Jetzt versenden</button> <span id="eVersandStatus" class="klein" style="align-self:center"></span></p>
       ${offen.vorlageText ? '' : '<p class="klein fehler" style="margin:0 0 4px">Es fehlt noch der Begleittext für die Mail. Bitte unter Einstellungen → Mailvorlage eintragen.</p>'}
-      <p class="klein" style="margin:0">Aufbau jeder Mail: Anrede, Begleittext (für alle gleich), Aussendung, Grußformel, Signatur. Verschickt von ${esc(offen.postfach.email)}. Ungespeicherte Änderungen bitte vorher speichern.</p>`}` : ''}
+      <p class="klein" style="margin:0">Aufbau jeder Mail: Anrede, Begleittext (für alle gleich), Aussendung${offen.fotos.length ? ', Foto-Links' : ''}, Grußformel, Signatur${offen.fotos.length ? '; ' + offen.fotos.length + ' Foto(s) im Anhang' : ''}. Verschickt von ${esc(offen.postfach.email)}. Ungespeicherte Änderungen bitte vorher speichern.</p>`}` : ''}
     <h4 style="margin:14px 0 6px">Neu schreiben lassen</h4>
     <div class="zeile"><input id="eWunsch" placeholder="Was soll anders werden? z. B. kürzer, schärfer gegen die Stadtregierung, anderes Zitat" style="flex:1;min-width:260px">
     <button class="primar" id="eNeu">Neu schreiben (${frei > 0 ? 'noch ' + frei + ' frei' : 'zählt als Aussendung'})</button></div>`;
@@ -667,6 +690,43 @@ function hlAktualisieren() {
   const titelK = offeneK.some((k) => !wert.match(stellenMuster(k.stelle)) && $('eTitel')?.value.match(stellenMuster(k.stelle)));
   if ($('eTitel')) $('eTitel').style.background = titelK ? '#fff1a8' : ((offen.neu || []).some((s) => $('eTitel').value.includes(s)) ? '#dcfce7' : '');
 }
+// verkleinerte JPEG-Fassung für den Mailanhang (lange Seite max. 2000 px)
+async function verkleinern(datei, max = 2000, qualitaet = 0.85) {
+  const bild = await createImageBitmap(datei, { imageOrientation: 'from-image' });
+  const s = Math.min(1, max / Math.max(bild.width, bild.height));
+  const c = document.createElement('canvas'); c.width = Math.round(bild.width * s); c.height = Math.round(bild.height * s);
+  const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(bild, 0, 0, c.width, c.height);
+  let q = qualitaet, blob;
+  do { blob = await new Promise((r) => c.toBlob(r, 'image/jpeg', q)); q -= 0.1; } while (blob.size > 1.2 * 1024 * 1024 && q > 0.45);
+  return blob;
+}
+$('entwurf').addEventListener('change', async (e) => {
+  const t = e.target;
+  if (t.id === 'eFoto') {
+    const org = $('einheit').value, dateien = [...t.files].slice(0, 3 - offen.fotos.length);
+    try {
+      for (const [i, d] of dateien.entries()) {
+        $('eFotoStatus').textContent = `Lädt Foto ${i + 1} von ${dateien.length} hoch …`;
+        const orig = await bildHochladen(org, d, offen.a.id);
+        const klein = await verkleinern(d);
+        const pk = orig.pfad.replace(/\.[^.]+$/, '') + '_klein.jpg';
+        const { error: fe } = await sb.storage.from('medien').upload(pk, klein, { contentType: 'image/jpeg' });
+        if (fe) throw new Error(fe.message);
+        const { error } = await sb.from('aussendung_foto').insert({ aussendung_id: offen.a.id, organisation_id: org, pfad: orig.pfad, pfad_klein: pk, dateiname: d.name,
+          groesse_klein: klein.size, reihenfolge: offen.fotos.length + i, credit: offen.fotos[0]?.credit || null });
+        if (error) throw new Error(error.message);
+      }
+      await oeffnen(offen.a.id, { variante: offen.v.id });
+    } catch (x) { $('eFotoStatus').innerHTML = '<span class="fehler">' + esc(x.message) + '</span>'; }
+    return;
+  }
+  if (t.dataset.fotoUnterschrift || t.dataset.fotoCredit) {
+    const id = t.dataset.fotoUnterschrift || t.dataset.fotoCredit;
+    const { error } = await sb.from('aussendung_foto').update(t.dataset.fotoUnterschrift ? { unterschrift: t.value.trim() || null } : { credit: t.value.trim() || null }).eq('id', id);
+    const f = offen.fotos.find((x) => x.id === id); if (f && !error) Object.assign(f, t.dataset.fotoUnterschrift ? { unterschrift: t.value } : { credit: t.value });
+    $('eFotoStatus').textContent = error ? 'Fehler: ' + error.message : 'Gespeichert.';
+  }
+});
 function hlEinrichten() {
   const ta = $('eText'); if (!ta) return;
   ta.addEventListener('input', hlAktualisieren);
@@ -699,10 +759,17 @@ $('entwurf').addEventListener('click', async (e) => {
     await oeffnen(offen.a.id); $('eStatus').textContent = 'Freigabe-Link erstellt und kopiert. Einfach per Mail oder Messenger schicken.';
     return;
   }
+  if (t.dataset.fotoWeg) {
+    e.preventDefault();
+    const f = offen.fotos.find((x) => x.id === t.dataset.fotoWeg); if (!f || !confirm('Foto entfernen?')) return;
+    await sb.from('aussendung_foto').delete().eq('id', f.id);
+    await sb.storage.from('medien').remove([f.pfad, f.pfad_klein]);
+    await oeffnen(offen.a.id, { variante: offen.v.id }); return;
+  }
   if (t.id === 'eTestmail') {
     t.disabled = true; $('eVersandStatus').textContent = 'Schickt die Testmail …';
     const wahlT = [...document.querySelectorAll('[data-vt-wahl]:checked')].map((c) => c.dataset.vtWahl);
-    try { const r = await versandAufruf({ aktion: 'test', variante_id: offen.v.id, verteiler_ids: wahlT }); $('eVersandStatus').innerHTML = 'Testmail an ' + esc(r.an) + ' verschickt. Bitte im Postfach ansehen.' + (r.ohne_text ? ' <span class="fehler">Ohne Begleittext – bitte unter Einstellungen → Mailvorlage eintragen.</span>' : ''); }
+    try { const r = await versandAufruf({ aktion: 'test', variante_id: offen.v.id, verteiler_ids: wahlT }); $('eVersandStatus').innerHTML = 'Testmail von ' + esc(r.von) + ' an ' + esc(r.an) + ' verschickt' + (r.fotos ? ' (mit ' + r.fotos + ' Foto-Anhang)' : '') + '. Bitte im Postfach ansehen.' + (r.ohne_text ? ' <span class="fehler">Ohne Begleittext – bitte unter Einstellungen → Mailvorlage eintragen.</span>' : ''); }
     catch (x) { $('eVersandStatus').innerHTML = '<span class="fehler">' + esc(x.message) + '</span>'; }
     t.disabled = false; return;
   }
@@ -1010,8 +1077,11 @@ async function verteilerLaden(org) {
   $('vtZiel').innerHTML = vtDaten.map((v) => `<option value="${v.id}">in „${esc(v.name)}“</option>`).join('') + '<option value="neu">als neuen Verteiler</option>';
   if (!vtDaten.length) $('vtZiel').value = 'neu';
   $('vtNeuName').hidden = $('vtZiel').value !== 'neu';
+  const ogN = (await sb.from('organisation_gebiet').select('gebiet_code').eq('organisation_id', org)).data || [];
+  $('vtGebietNeu').innerHTML = ogN.map((g) => `<option value="${g.gebiet_code}">für ${esc(gebietName[g.gebiet_code] || g.gebiet_code)}</option>`).join('');
+  $('vtGebietNeu').hidden = ogN.length < 2 || $('vtZiel').value !== 'neu';
 }
-$('vtZiel').addEventListener('change', () => { $('vtNeuName').hidden = $('vtZiel').value !== 'neu'; });
+$('vtZiel').addEventListener('change', () => { $('vtNeuName').hidden = $('vtZiel').value !== 'neu'; $('vtGebietNeu').hidden = $('vtZiel').value !== 'neu' || !$('vtGebietNeu').options.length; });
 const VT_SPALTEN = { email: ['mail', 'e-mail', 'email', 'e-mail-adresse', 'mailadresse'], telefon: ['telefonnummer', 'telefon', 'tel', 'handy'], anrede: ['anrede'], name: ['name', 'vollständiger name'],
   text: ['text'], grussformel: ['grußformel', 'grussformel'], signatur: ['signatur'], medium: ['medium', 'redaktion', 'medien'] };
 $('vtImport').addEventListener('click', async () => {
@@ -1035,7 +1105,7 @@ $('vtImport').addEventListener('click', async () => {
     let ziel = $('vtZiel').value;
     if (ziel === 'neu') {
       const name = $('vtNeuName').value.trim() || datei.name.replace(/\.[^.]+$/, '');
-      const { data, error } = await sb.from('verteiler').insert({ organisation_id: org, name }).select('id').single();
+      const { data, error } = await sb.from('verteiler').insert({ organisation_id: org, name, gebiet_code: $('vtGebietNeu').options.length ? $('vtGebietNeu').value : null }).select('id').single();
       if (error) throw new Error(error.message); ziel = data.id;
     }
     let neu = 0, akt = 0, ung = 0;
@@ -1046,11 +1116,12 @@ $('vtImport').addEventListener('click', async () => {
     }
     let vlHinweis = '';
     const haeufig = (f) => { const z = {}; kontakte.forEach((k) => { if (k[f]) z[k[f]] = (z[k[f]] || 0) + 1; }); return Object.entries(z).sort((a, b) => b[1] - a[1])[0]?.[0] || null; };
-    const { data: vl } = await sb.from('mailvorlage').select('*').eq('organisation_id', org).maybeSingle();
+    const zielGebiet = vtDaten.find((x) => x.id === ziel)?.gebiet_code || $('vtGebietNeu')?.value || '';
+    const { data: vl } = await sb.from('mailvorlage').select('*').eq('organisation_id', org).eq('gebiet', zielGebiet).maybeSingle();
     if (!vl?.text) {
       const txt = haeufig('text');
       if (txt) {
-        await sb.from('mailvorlage').upsert({ organisation_id: org, text: txt, anrede: vl?.anrede || null, grussformel: vl?.grussformel || haeufig('grussformel'), signatur: vl?.signatur || haeufig('signatur'), geaendert_am: new Date().toISOString() });
+        await sb.from('mailvorlage').upsert({ organisation_id: org, gebiet: zielGebiet, text: txt, anrede: vl?.anrede || null, grussformel: vl?.grussformel || haeufig('grussformel'), signatur_html: vl?.signatur_html || null, signatur: vl?.signatur || haeufig('signatur'), geaendert_am: new Date().toISOString() }, { onConflict: 'organisation_id,gebiet' });
         vlHinweis = ' Begleittext aus der Datei als Mailvorlage übernommen (Einstellungen → Mailvorlage).';
       } else vlHinweis = ' Achtung: In der Datei steht kein Begleittext (Spalte „Text“). Bitte unter Einstellungen → Mailvorlage eintragen.';
     }
@@ -1107,13 +1178,15 @@ $('tab-verteiler').addEventListener('submit', async (e) => {
 });
 
 // ---------- Postfach
+const pfGebiet = () => ($('pfGebietZeile').hidden ? '' : $('pfGebiet').value);
 async function postfachLaden(org) {
-  const { data: p } = await sb.from('postfach').select('*').eq('organisation_id', org).maybeSingle();
+  const g = pfGebiet();
+  const { data: p } = await sb.from('postfach').select('*').eq('organisation_id', org).eq('gebiet', g).maybeSingle();
   $('pfName').value = p?.absender_name || ''; $('pfMail').value = p?.email || ''; $('pfHost').value = p?.host || 'mail.kpoe.at';
   $('pfPort').value = p?.port || 465; $('pfUser').value = p?.benutzer || ''; $('pfPasswort').value = '';
   $('pfPasswort').placeholder = p ? 'Passwort (leer lassen = unverändert)' : 'Passwort des Postfachs';
   $('pfPasswort').required = !p;
-  $('pfStatus').innerHTML = !p ? 'Noch kein Postfach eingerichtet.' : p.letzter_fehler ? '<span class="fehler">Anmeldung fehlgeschlagen: ' + esc(p.letzter_fehler) + '</span>'
+  $('pfStatus').innerHTML = !p ? (g ? 'Für diesen Bezirk ist noch kein Postfach eingerichtet.' : 'Noch kein Postfach eingerichtet.') : p.letzter_fehler ? '<span class="fehler">Anmeldung fehlgeschlagen: ' + esc(p.letzter_fehler) + '</span>'
     : p.geprueft_am ? '✓ Anmeldung klappt (geprüft ' + zeit(p.geprueft_am) + ').' : 'Gespeichert, noch nicht geprüft.';
 }
 async function versandAufruf(body) {
@@ -1125,27 +1198,82 @@ $('formPostfach').addEventListener('submit', async (e) => {
   e.preventDefault();
   $('pfStatus').textContent = 'Speichert und meldet sich testweise beim Postfach an …';
   try {
-    const r = await versandAufruf({ aktion: 'postfach', absender_name: $('pfName').value, email: $('pfMail').value, passwort: $('pfPasswort').value || undefined,
+    const r = await versandAufruf({ aktion: 'postfach', gebiet: pfGebiet(), absender_name: $('pfName').value, email: $('pfMail').value, passwort: $('pfPasswort').value || undefined,
       host: $('pfHost').value, port: Number($('pfPort').value), benutzer: $('pfUser').value });
     await postfachLaden($('einheit').value);
     if (!r.ok) $('pfStatus').innerHTML = '<span class="fehler">Gespeichert, aber die Anmeldung klappt nicht: ' + esc(r.fehler) + '</span>';
   } catch (x) { $('pfStatus').innerHTML = '<span class="fehler">' + esc(x.message) + '</span>'; }
 });
 
+// HTML der Signatur säubern: keine Skripte, keine Event-Attribute, keine javascript:-Links
+function htmlSaeubern(html) {
+  const d = new DOMParser().parseFromString('<div>' + (html || '') + '</div>', 'text/html');
+  d.querySelectorAll('script,style,iframe,object,embed,form,input,button,link,meta').forEach((x) => x.remove());
+  d.querySelectorAll('*').forEach((el) => [...el.attributes].forEach((at) => {
+    if (/^on/i.test(at.name) || (/^(href|src)$/i.test(at.name) && /^\s*javascript:/i.test(at.value))) el.removeAttribute(at.name);
+  }));
+  return d.body.firstChild.innerHTML.trim();
+}
+async function bildHochladen(org, datei, ordner) {
+  const ext = (datei.type.split('/')[1] || 'png').replace('jpeg', 'jpg');
+  const pfad = `${org}/${ordner}/${crypto.randomUUID()}.${ext}`;
+  const { error } = await sb.storage.from('medien').upload(pfad, datei, { contentType: datei.type, upsert: false });
+  if (error) throw new Error(error.message);
+  return { pfad, url: sb.storage.from('medien').getPublicUrl(pfad).data.publicUrl };
+}
+// eingebettete Bilder (data:…, z. B. aus Thunderbird) hochladen und durch Links ersetzen
+async function sigBilderAuslagern(org, html) {
+  const d = new DOMParser().parseFromString('<div>' + html + '</div>', 'text/html');
+  for (const img of d.querySelectorAll('img[src^="data:"]')) {
+    const blob = await (await fetch(img.getAttribute('src'))).blob();
+    img.setAttribute('src', (await bildHochladen(org, blob, 'signatur')).url);
+  }
+  return d.body.firstChild.innerHTML;
+}
+const sigHtml = () => $('mvSigHtml').hidden ? $('mvSig').innerHTML : $('mvSigHtml').value;
 async function vorlageLaden(org) {
-  const { data } = await sb.from('mailvorlage').select('*').eq('organisation_id', org).maybeSingle();
-  $('mvAnrede').value = data?.anrede || ''; $('mvText').value = data?.text || ''; $('mvGruss').value = data?.grussformel || ''; $('mvSignatur').value = data?.signatur || '';
+  const { data } = await sb.from('mailvorlage').select('*').eq('organisation_id', org).eq('gebiet', pfGebiet()).maybeSingle();
+  $('mvAnrede').value = data?.anrede || ''; $('mvText').value = data?.text || ''; $('mvGruss').value = data?.grussformel || '';
+  const sig = htmlSaeubern(data?.signatur_html || (data?.signatur ? esc(data.signatur).replace(/\n/g, '<br>') : ''));
+  $('mvSig').innerHTML = sig; $('mvSigHtml').value = sig; $('mvSig').hidden = false; $('mvSigHtml').hidden = true; $('mvSigQuelle').textContent = 'HTML-Code bearbeiten';
   $('mvStatus').innerHTML = data?.text ? '' : '<span class="fehler">Begleittext fehlt noch.</span>';
   return data;
 }
+$('mvSigQuelle').addEventListener('click', () => {
+  if ($('mvSigHtml').hidden) { $('mvSigHtml').value = $('mvSig').innerHTML; $('mvSigHtml').hidden = false; $('mvSig').hidden = true; $('mvSigQuelle').textContent = 'Vorschau'; }
+  else { $('mvSig').innerHTML = htmlSaeubern($('mvSigHtml').value); $('mvSigHtml').hidden = true; $('mvSig').hidden = false; $('mvSigQuelle').textContent = 'HTML-Code bearbeiten'; }
+});
+$('mvSigBild').addEventListener('change', async (e) => {
+  const f = e.target.files[0]; if (!f) return;
+  $('mvStatus').textContent = 'Lädt das Bild hoch …';
+  try {
+    const { url } = await bildHochladen($('einheit').value, f, 'signatur');
+    if (!$('mvSigHtml').hidden) $('mvSigQuelle').click();
+    $('mvSig').insertAdjacentHTML('beforeend', `<p><img src="${esc(url)}" alt="Logo" style="max-width:200px;height:auto"></p>`);
+    $('mvStatus').textContent = 'Bild eingefügt. Bitte noch speichern.';
+  } catch (x) { $('mvStatus').innerHTML = '<span class="fehler">' + esc(x.message) + '</span>'; }
+  e.target.value = '';
+});
 $('formVorlage').addEventListener('submit', async (e) => {
   e.preventDefault();
-  const n = (s) => s.trim() || null;
-  const { error } = await sb.from('mailvorlage').upsert({ organisation_id: $('einheit').value, anrede: n($('mvAnrede').value), text: n($('mvText').value),
-    grussformel: n($('mvGruss').value), signatur: n($('mvSignatur').value), geaendert_am: new Date().toISOString() });
-  $('mvStatus').innerHTML = error ? '<span class="fehler">' + esc(error.message) + '</span>' : (n($('mvText').value) ? '✓ Gespeichert.' : '<span class="fehler">Gespeichert, aber der Begleittext fehlt noch.</span>');
+  const org = $('einheit').value, n = (s) => s.trim() || null;
+  $('mvStatus').textContent = 'Speichert …';
+  try {
+    let sig = htmlSaeubern(await sigBilderAuslagern(org, sigHtml()));
+    if (!sig.replace(/<br\s*\/?>|&nbsp;|\s/gi, '')) sig = null;
+    const { error } = await sb.from('mailvorlage').upsert({ organisation_id: org, gebiet: pfGebiet(), anrede: n($('mvAnrede').value), text: n($('mvText').value),
+      grussformel: n($('mvGruss').value), signatur_html: sig, signatur: null, geaendert_am: new Date().toISOString() }, { onConflict: 'organisation_id,gebiet' });
+    if (error) throw new Error(error.message);
+    await vorlageLaden(org);
+    $('mvStatus').innerHTML = n($('mvText').value) ? '✓ Gespeichert.' : '<span class="fehler">Gespeichert, aber der Begleittext fehlt noch.</span>';
+  } catch (x) { $('mvStatus').innerHTML = '<span class="fehler">' + esc(x.message) + '</span>'; }
 });
+$('pfGebiet').addEventListener('change', () => { postfachLaden($('einheit').value); vorlageLaden($('einheit').value); });
 async function einstellungen(org) {
+  const ogV = (await sb.from('organisation_gebiet').select('gebiet_code').eq('organisation_id', org)).data || [];
+  $('pfGebietZeile').hidden = ogV.length < 2;
+  if (ogV.length > 1) { const alt = $('pfGebiet').value; $('pfGebiet').innerHTML = ogV.map((g) => `<option value="${g.gebiet_code}">${esc(gebietName[g.gebiet_code] || g.gebiet_code)}</option>`).join('') + '<option value="">gemeinsam (Ersatz, wenn beim Bezirk nichts steht)</option>';
+    if ([...$('pfGebiet').options].some((o) => o.value === alt)) $('pfGebiet').value = alt; }
   postfachLaden(org); vorlageLaden(org);
   const o = einheiten.find((x) => x.id === org);
   const [h, zg, og] = await Promise.all([
