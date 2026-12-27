@@ -32,9 +32,12 @@
   <div id="hilfe" class="karte klein" hidden>Zum Kommentieren eine Textstelle markieren und auf „Kommentieren“ tippen. Dein Name: <input id="name" placeholder="z. B. Tobias" style="max-width:180px"></div>
   <div id="inhalt" class="karte">Lädt …</div>
   <div id="kommentarBox" class="karte" hidden>
-    <b>Kommentar</b>
+    <b>Diese Stelle</b>
     <div id="kStelle" class="zitat" style="margin:6px 0"></div>
-    <textarea id="kText" placeholder="z. B. Hier bitte das Datum ergänzen"></textarea>
+    <label class="klein">So soll es heißen (direkt umschreiben, optional)</label>
+    <textarea id="kVorschlag" style="min-height:60px"></textarea>
+    <label class="klein">Kommentar (optional)</label>
+    <textarea id="kText" placeholder="z. B. Hier bitte das Datum ergänzen" style="min-height:60px"></textarea>
     <p style="display:flex;gap:8px;margin:10px 0 0"><button class="ja" id="kSpeichern">Kommentar speichern</button><button id="kAbbrechen">Abbrechen</button></p>
   </div>
   <div id="kommentare" class="karte" hidden></div>
@@ -83,14 +86,14 @@ function markieren() {
     let n; while ((n = walker.nextNode())) {
       const i = n.data.indexOf(k.stelle);
       if (i >= 0) { const r = document.createRange(); r.setStart(n, i); r.setEnd(n, i + k.stelle.length);
-        const m = document.createElement('mark'); m.title = k.kommentar; m.dataset.k = k.id; r.surroundContents(m); break; }
+        const m = document.createElement('mark'); m.title = k.vorschlag ? '→ ' + k.vorschlag : (k.kommentar || ''); m.dataset.k = k.id; r.surroundContents(m); break; }
     }
   }
 }
 function kommentareZeigen() {
   $('kommentare').hidden = !liste.length;
   $('kommentare').innerHTML = '<b>Kommentare</b>' + liste.map((k) => `<div class="kom ${k.erledigt ? 'erl' : ''}" id="k-${k.id}">
-    ${k.stelle ? `<div class="zitat">„${esc(k.stelle)}“</div>` : ''}${esc(k.kommentar)}
+    ${k.vorschlag ? `<div><s style="color:#a00">${esc(k.stelle)}</s> → <b style="color:var(--ok)">${esc(k.vorschlag)}</b></div>` : k.stelle ? `<div class="zitat">„${esc(k.stelle)}“</div>` : ''}${esc(k.kommentar || '')}
     <div class="klein">${esc(k.von || 'ohne Name')} · ${new Date(k.erstellt_am).toLocaleString('de-AT', { day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit' })}${k.erledigt ? ' · erledigt' : ''}</div></div>`).join('');
   markieren();
 }
@@ -114,14 +117,15 @@ document.addEventListener('selectionchange', () => setTimeout(auswahlPruefen, 30
 $('knopf').addEventListener('mousedown', (e) => e.preventDefault());
 $('knopf').addEventListener('click', () => {
   $('knopf').style.display = 'none';
-  $('kStelle').textContent = '„' + stelle + '“'; $('kText').value = '';
-  $('kommentarBox').hidden = false; $('kText').focus();
+  $('kStelle').textContent = '„' + stelle + '“'; $('kText').value = ''; $('kVorschlag').value = stelle;
+  $('kommentarBox').hidden = false; $('kVorschlag').focus();
   $('kommentarBox').scrollIntoView({ behavior: 'smooth', block: 'center' });
 });
 $('kAbbrechen').addEventListener('click', () => { $('kommentarBox').hidden = true; });
 $('kSpeichern').addEventListener('click', async () => {
-  if (!$('kText').value.trim()) return;
-  const { error } = await sb.rpc('freigabe_kommentieren', { p_token: token, p_stelle: stelle, p_kommentar: $('kText').value, p_von: $('name').value });
+  const vorschlag = $('kVorschlag').value.trim(), geaendert = vorschlag && vorschlag !== stelle;
+  if (!$('kText').value.trim() && !geaendert) { alert('Bitte die Stelle umschreiben oder einen Kommentar eingeben.'); return; }
+  const { error } = await sb.rpc('freigabe_kommentieren', { p_token: token, p_stelle: stelle, p_kommentar: $('kText').value, p_von: $('name').value, p_vorschlag: geaendert ? vorschlag : null });
   if (error) { alert(error.message); return; }
   $('kommentarBox').hidden = true; window.getSelection().removeAllRanges(); kommentareLaden();
 });

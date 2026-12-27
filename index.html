@@ -539,7 +539,7 @@ async function oeffnen(aussendungId, hinweise) {
     sb.from('zitat').select('id,text,freigegeben,zitatgeber(vorname,nachname,funktion)').eq('variante_id', v.id),
     sb.from('ki_nutzung').select('id', { count: 'exact', head: true }).eq('variante_id', v.id).eq('art', 'ueberarbeitung'),
   ]);
-  const { data: links } = await sb.from('freigabe_link').select('token,empfaenger,erstellt_am,entscheidung,kommentar,beantwortet_am,freigabe_kommentar(id,stelle,kommentar,von,erstellt_am,erledigt)').eq('variante_id', v.id).order('erstellt_am');
+  const { data: links } = await sb.from('freigabe_link').select('token,empfaenger,erstellt_am,entscheidung,kommentar,beantwortet_am,freigabe_kommentar(id,stelle,kommentar,vorschlag,von,erstellt_am,erledigt)').eq('variante_id', v.id).order('erstellt_am');
   offen = { a, v, vs, gebiete: (og || []).map((g) => g.gebiet_code), fassungen: f.data || [], zitate: z.data || [], frei: Math.max(0, 2 - (n.count || 0)), links: links || [], hinweise: hinweise || (offen && offen.a.id === aussendungId ? offen.hinweise : null) };
   offen.gezeigt = offen.fassungen.length ? offen.fassungen[offen.fassungen.length - 1].nr : null;
   zeichneEntwurf();
@@ -560,7 +560,16 @@ function zeichneEntwurf() {
       ${fehlend.map((g) => `<button data-neufassung="${g}" title="Schreibt diesen Entwurf für den Bezirk um – zählt nicht ins Kontingent">+ Fassung für ${esc(gebietName[g] || g)}</button>`).join('')}</div>` : ''}
     <div style="margin:8px 0">${fassungen.map((x) => `<span class="fass ${x.nr === g?.nr ? 'aktiv' : ''}" data-fassung="${x.nr}" title="${esc(FART[x.art])} · ${zeit(x.erstellt_am)}">Fassung ${x.nr} · ${esc(FART[x.art])}</span>`).join('')}</div>
     <label class="klein">Titel<br><input id="eTitel" value="${esc(istNeueste ? (v.gebiet_code && neueste?.titel ? neueste.titel : a.titel) : (g.titel || a.titel))}" style="width:100%" ${istNeueste ? '' : 'readonly'}></label>
-    <label class="klein">Text<br><textarea id="eText" rows="18" ${istNeueste ? '' : 'readonly'}>${esc(istNeueste ? v.text : g.text)}</textarea></label>
+    ${(() => { const offeneK = istNeueste ? offen.links.flatMap((l) => (l.freigabe_kommentar || []).filter((k) => !k.erledigt)).sort((x, y) => x.erstellt_am.localeCompare(y.erstellt_am)) : [];
+      const feld = `<label class="klein">Text<br><textarea id="eText" rows="18" ${istNeueste ? '' : 'readonly'}>${esc(istNeueste ? v.text : g.text)}</textarea></label>`;
+      if (!offeneK.length) return feld;
+      return `<div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(220px,320px);gap:12px;align-items:start">${feld}
+        <div><div class="klein" style="margin-bottom:4px"><b>Anmerkungen aus der Freigabe (${offeneK.length})</b></div>${offeneK.map((k) => `
+          <div style="border-left:3px solid #f0c400;background:#fffdf2;border-radius:0 8px 8px 0;padding:8px 10px;margin-bottom:8px;font-size:14px">
+            ${k.vorschlag ? `<div><s style="color:#a00">${esc(k.stelle)}</s><br>→ <b style="color:#1d7a3a">${esc(k.vorschlag)}</b></div>` : k.stelle ? `<div class="klein"><i>„${esc(k.stelle)}“</i></div>` : ''}
+            ${k.kommentar ? `<div>${esc(k.kommentar)}</div>` : ''}<div class="klein">${esc(k.von || 'ohne Name')}</div>
+            <div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:6px">${k.stelle ? `<button data-k-zeigen="${k.id}">Zeigen</button>` : ''}${k.vorschlag ? `<button class="primar" data-k-uebernehmen="${k.id}">Übernehmen</button>` : ''}<button data-k-erledigt="${k.id}">Erledigt</button></div>
+          </div>`).join('')}</div></div>`; })()}
     ${istNeueste ? `<p style="margin:8px 0;display:flex;gap:6px;flex-wrap:wrap"><button id="eSpeichern">Änderungen speichern</button> <button id="eKopieren">Text kopieren</button> <button id="eWord">Als Word herunterladen</button> ${a.doc_url ? `<a href="${esc(a.doc_url)}" target="_blank" rel="noopener" style="align-self:center">Google Doc öffnen</a> ` : ''}<button id="eDoc" ${googleVerbunden ? '' : 'hidden'}>${a.doc_url ? 'Neu als Google Doc speichern' : 'In Google Docs speichern'}</button>
       ${a.status === 'freigegeben' || a.status === 'versendet' ? '<span class="chip ja" style="align-self:center">freigegeben</span>' : '<button class="primar" id="eFrei" title="Freigegebene Aussendungen dienen künftigen Entwürfen als Stilvorlage">Freigeben</button>'} <span id="eStatus" class="klein" style="align-self:center"></span></p>`
       : `<p class="klein">Ältere Fassung, nur zum Nachlesen. <button id="eKopieren">Text kopieren</button> <button id="eWord">Als Word herunterladen</button></p>`}
@@ -604,6 +613,32 @@ $('entwurf').addEventListener('click', async (e) => {
     if (error) { $('eStatus').textContent = 'Fehler: ' + error.message; return; }
     try { await navigator.clipboard.writeText(FREIGABE_BASIS + '?t=' + token); } catch {}
     await oeffnen(offen.a.id); $('eStatus').textContent = 'Freigabe-Link erstellt und kopiert. Einfach per Mail oder Messenger schicken.';
+    return;
+  }
+  if (t.dataset.kZeigen || t.dataset.kUebernehmen || t.dataset.kErledigt) {
+    const id = t.dataset.kZeigen || t.dataset.kUebernehmen || t.dataset.kErledigt;
+    const k = offen.links.flatMap((l) => l.freigabe_kommentar || []).find((x) => x.id === id); if (!k) return;
+    const feld = $('eText');
+    const muster = k.stelle ? new RegExp(k.stelle.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+')) : null;
+    const treffer = muster ? feld.value.match(muster) : null;
+    if (t.dataset.kZeigen) {
+      if (!treffer) { $('eStatus').textContent = 'Diese Stelle steht so nicht mehr im Text.'; return; }
+      feld.focus(); feld.setSelectionRange(treffer.index, treffer.index + treffer[0].length);
+      const zeilen = feld.value.slice(0, treffer.index).split('\n').length; feld.scrollTop = Math.max(0, (zeilen - 3) * 22);
+      return;
+    }
+    if (t.dataset.kUebernehmen) {
+      if (!treffer) { $('eStatus').textContent = 'Diese Stelle steht so nicht mehr im Text, bitte von Hand ändern.'; return; }
+      feld.value = feld.value.slice(0, treffer.index) + k.vorschlag + feld.value.slice(treffer.index + treffer[0].length);
+      feld.focus(); feld.setSelectionRange(treffer.index, treffer.index + k.vorschlag.length);
+      $('eStatus').textContent = 'Übernommen. Zum Abschluss „Änderungen speichern“ drücken.';
+      const s = $('eSpeichern'); if (s) { s.classList.add('primar'); s.textContent = 'Änderungen speichern •'; }
+    }
+    await sb.from('freigabe_kommentar').update({ erledigt: true }).eq('id', id);
+    k.erledigt = true;
+    const text = feld.value, titel = $('eTitel').value, status = $('eStatus').textContent;
+    zeichneEntwurf(); $('eText').value = text; $('eTitel').value = titel; $('eStatus').textContent = status;
+    if (t.dataset.kUebernehmen) { const s = $('eSpeichern'); if (s) { s.classList.add('primar'); s.textContent = 'Änderungen speichern •'; } }
     return;
   }
   if (t.dataset.komErledigt) {
@@ -730,7 +765,7 @@ $('btnSheet').addEventListener('click', async () => {
 });
 
 // ---------- Formatierte Fassung (Kopieren mit Formatierung, Google Docs, Freigabe-Seite) ----------
-const FREIGABE_BASIS = (location.protocol.startsWith('http') ? location.origin : 'https://radar.tommunicate.com') + '/freigabe.html';
+const FREIGABE_BASIS = (location.protocol.startsWith('http') ? location.origin : 'https://presse.tommunicate.com') + '/freigabe.html';
 function pressHtml(titel, text, ganzesDokument) {
   const e = (s) => esc(s);
   const fett = /^(Veranstaltungseckdaten|Service & Erreichbarkeit|Bildhinweis|Rückfragehinweis):?$/;
