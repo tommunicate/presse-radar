@@ -67,6 +67,7 @@
       <button data-tab="radar" class="aktiv">Radar</button>
       <button data-tab="plan">Redaktionsplan & Termine</button>
       <button data-tab="entwuerfe">Entwürfe</button>
+      <button data-tab="verteiler">Verteiler</button>
       <button data-tab="einstellungen">Einstellungen</button>
     </nav>
     <section id="tab-radar">
@@ -121,7 +122,36 @@
       <div id="entwurf" class="karte" hidden></div>
       <div id="entwurfListe"></div>
     </section>
+    <section id="tab-verteiler" hidden>
+      <div class="karte">
+        <h3 style="margin-top:0">Verteiler</h3>
+        <p class="klein" style="margin-top:0">Kontakte per CSV oder Excel hochladen (Spalten wie gewohnt: Mail, Telefonnummer, Anrede, Name, Text, Grußformel, Signatur, Medium). Anrede, Text, Grußformel und Signatur kommen in jede Mail an diesen Kontakt.</p>
+        <div id="vtListe"></div>
+        <div class="zeile" style="justify-content:flex-start;margin-top:12px;gap:8px;flex-wrap:wrap">
+          <input id="vtDatei" type="file" accept=".csv,.xlsx,.xls">
+          <select id="vtZiel"></select>
+          <input id="vtNeuName" placeholder="Name des neuen Verteilers" hidden>
+          <button class="primar" id="vtImport">Hochladen</button>
+        </div>
+        <div id="vtStatus" class="klein" role="status"></div>
+      </div>
+      <div id="vtDetail" class="karte" hidden></div>
+    </section>
     <section id="tab-einstellungen" hidden>
+      <div class="karte">
+        <h3 style="margin-top:0">Versand</h3>
+        <p class="klein" style="margin-top:0">Aussendungen gehen direkt aus dem Postfach der Einheit raus, z. B. penzing@kpoe.at. Das Passwort liegt verschlüsselt auf dem Server und ist in der App nicht mehr lesbar.</p>
+        <form id="formPostfach" class="zeile" style="justify-content:flex-start;gap:8px;flex-wrap:wrap">
+          <input id="pfName" placeholder="Absendername, z. B. KPÖ Penzing" required style="min-width:220px">
+          <input id="pfMail" type="email" placeholder="E-Mail, z. B. penzing@kpoe.at" required style="min-width:220px">
+          <input id="pfPasswort" type="password" placeholder="Passwort des Postfachs" autocomplete="new-password" style="min-width:200px">
+          <details style="width:100%"><summary class="klein">Servereinstellungen</summary>
+            <div class="zeile" style="justify-content:flex-start;gap:8px;margin-top:6px"><input id="pfHost" value="mail.kpoe.at" placeholder="Server"> <input id="pfPort" type="number" value="465" style="width:90px"> <input id="pfUser" placeholder="Benutzername (wenn anders als E-Mail)"></div>
+          </details>
+          <button class="primar" type="submit">Speichern und prüfen</button>
+        </form>
+        <div id="pfStatus" class="klein" role="status"></div>
+      </div>
       <div class="karte">
         <h3 style="margin-top:0">Google Drive</h3>
         <p class="klein" style="margin-top:0">Optional. Damit liest die App euren Redaktionsplan aus Google Sheets und legt Entwürfe als Google Doc in eurem Drive ab.</p>
@@ -206,7 +236,7 @@ async function laden() {
   const org = $('einheit').value;
   try { localStorage.setItem('einheit', org); } catch {}
   $('entwurf').hidden = true;
-  kontingent(org); radar(org); plan(org); entwuerfe(org); einstellungen(org);
+  kontingent(org); radar(org); plan(org); entwuerfe(org); einstellungen(org); verteilerLaden(org);
 }
 
 async function kontingent(org) {
@@ -474,7 +504,7 @@ document.querySelectorAll('nav button').forEach((b) => b.addEventListener('click
 }));
 function tabZeigen(tab) {
   document.querySelectorAll('nav button').forEach((x) => x.classList.toggle('aktiv', x.dataset.tab === tab));
-  ['radar', 'plan', 'entwuerfe', 'einstellungen'].forEach((n) => $('tab-' + n).hidden = n !== tab);
+  ['radar', 'plan', 'entwuerfe', 'verteiler', 'einstellungen'].forEach((n) => $('tab-' + n).hidden = n !== tab);
 }
 $('radarJetzt').addEventListener('click', async () => {
   const org = $('einheit').value, k = $('radarJetzt');
@@ -546,8 +576,12 @@ async function oeffnen(aussendungId, hinweise) {
     sb.from('zitat').select('id,text,freigegeben,zitatgeber(vorname,nachname,funktion)').eq('variante_id', v.id),
     sb.from('ki_nutzung').select('id', { count: 'exact', head: true }).eq('variante_id', v.id).eq('art', 'ueberarbeitung'),
   ]);
+  const [{ data: vts }, { data: vss }, { data: pf }] = await Promise.all([
+    sb.from('verteiler').select('id,name,gebiet_code,kontakt(count)').eq('organisation_id', $('einheit').value).order('name'),
+    sb.from('versand').select('id,zeit,betreff,anzahl,gesendet,fehler,status,verteiler(name)').eq('variante_id', v.id).neq('status', 'test').order('zeit'),
+    sb.from('postfach').select('email,geprueft_am').eq('organisation_id', $('einheit').value).maybeSingle()]);
   const { data: links } = await sb.from('freigabe_link').select('token,empfaenger,erstellt_am,entscheidung,kommentar,beantwortet_am,freigabe_kommentar(id,stelle,kommentar,vorschlag,von,erstellt_am,erledigt)').eq('variante_id', v.id).order('erstellt_am');
-  offen = { a, v, vs, gebiete: (og || []).map((g) => g.gebiet_code), fassungen: f.data || [], zitate: z.data || [], frei: Math.max(0, 2 - (n.count || 0)), links: links || [], hinweise: hinweise || (offen && offen.a.id === aussendungId ? offen.hinweise : null) };
+  offen = { a, v, vs, gebiete: (og || []).map((g) => g.gebiet_code), fassungen: f.data || [], zitate: z.data || [], frei: Math.max(0, 2 - (n.count || 0)), links: links || [], verteiler: (vts || []).map((x) => ({ ...x, anzahl: x.kontakt?.[0]?.count || 0 })), versaende: vss || [], postfach: pf, hinweise: hinweise || (offen && offen.a.id === aussendungId ? offen.hinweise : null) };
   offen.gezeigt = offen.fassungen.length ? offen.fassungen[offen.fassungen.length - 1].nr : null;
   zeichneEntwurf();
   $('entwurf').scrollIntoView({ behavior: 'smooth' });
@@ -592,6 +626,13 @@ function zeichneEntwurf() {
         <label class="klein" style="margin-left:6px"><input type="checkbox" data-kom-erledigt="${k.id}" ${k.erledigt ? 'checked' : ''}> erledigt</label></div>`).join('')}</span>
       <button data-link-kopieren="${l.token}">Link kopieren</button></div>`).join('')}
     <div class="zeile" style="justify-content:flex-start;margin-top:6px"><input id="eEmpf" placeholder="Für wen? z. B. Tobias (optional)"> <button id="eLink">Freigabe-Link erstellen</button></div>` : ''}
+    ${istNeueste ? `<h4 style="margin:14px 0 6px">Versenden</h4>
+    ${offen.versaende.map((s) => `<div class="klein" style="margin:2px 0">${s.status === 'versendet' ? '✓' : s.status === 'laeuft' ? '…' : '⚠'} ${zeit(s.zeit)} an „${esc(s.verteiler?.name || '')}“: ${s.gesendet} von ${s.anzahl} verschickt${s.fehler ? `, <span class="fehler">${s.fehler} fehlgeschlagen</span>` : ''}${s.status === 'laeuft' ? ` <button data-versand-weiter="${s.id}">Fortsetzen</button>` : ''}</div>`).join('')}
+    ${!offen.postfach ? '<p class="klein">Zuerst unter Einstellungen → Versand das Postfach der Einheit eintragen.</p>'
+      : !offen.verteiler.length ? '<p class="klein">Noch kein Verteiler. Im Tab „Verteiler“ eine CSV-Datei hochladen.</p>'
+      : `<div style="display:flex;gap:10px;flex-wrap:wrap;margin:6px 0">${offen.verteiler.map((x) => `<label class="klein" style="border:1px solid var(--ln);border-radius:8px;padding:6px 10px"><input type="checkbox" data-vt-wahl="${x.id}" ${(x.gebiet_code || null) === (v.gebiet_code || null) ? 'checked' : ''}> ${esc(x.name)} (${x.anzahl})</label>`).join('')}</div>
+      <p style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0"><button id="eTestmail">Testmail an ${esc(offen.postfach.email)}</button> <button class="primar" id="eSenden">Jetzt versenden</button> <span id="eVersandStatus" class="klein" style="align-self:center"></span></p>
+      <p class="klein" style="margin:0">Jeder Kontakt bekommt eine eigene Mail mit seiner Anrede, Grußformel und Signatur, verschickt von ${esc(offen.postfach.email)}. Ungespeicherte Änderungen bitte vorher speichern.</p>`}` : ''}
     <h4 style="margin:14px 0 6px">Neu schreiben lassen</h4>
     <div class="zeile"><input id="eWunsch" placeholder="Was soll anders werden? z. B. kürzer, schärfer gegen die Stadtregierung, anderes Zitat" style="flex:1;min-width:260px">
     <button class="primar" id="eNeu">Neu schreiben (${frei > 0 ? 'noch ' + frei + ' frei' : 'zählt als Aussendung'})</button></div>`;
@@ -643,6 +684,35 @@ $('entwurf').addEventListener('click', async (e) => {
     if (error) { $('eStatus').textContent = 'Fehler: ' + error.message; return; }
     try { await navigator.clipboard.writeText(FREIGABE_BASIS + '?t=' + token); } catch {}
     await oeffnen(offen.a.id); $('eStatus').textContent = 'Freigabe-Link erstellt und kopiert. Einfach per Mail oder Messenger schicken.';
+    return;
+  }
+  if (t.id === 'eTestmail') {
+    t.disabled = true; $('eVersandStatus').textContent = 'Schickt die Testmail …';
+    try { const r = await versandAufruf({ aktion: 'test', variante_id: offen.v.id }); $('eVersandStatus').textContent = 'Testmail an ' + r.an + ' verschickt. Bitte im Postfach ansehen.'; }
+    catch (x) { $('eVersandStatus').innerHTML = '<span class="fehler">' + esc(x.message) + '</span>'; }
+    t.disabled = false; return;
+  }
+  if (t.id === 'eSenden' || t.dataset.versandWeiter) {
+    let ids;
+    if (t.id === 'eSenden') {
+      const wahl = [...document.querySelectorAll('[data-vt-wahl]:checked')].map((c) => c.dataset.vtWahl);
+      if (!wahl.length) { $('eVersandStatus').textContent = 'Bitte mindestens einen Verteiler auswählen.'; return; }
+      const namen = offen.verteiler.filter((x) => wahl.includes(x.id)), summe = namen.reduce((s, x) => s + x.anzahl, 0);
+      if (!confirm(`„${$('eTitel').value}“ jetzt an ${summe} Kontakte verschicken (${namen.map((x) => x.name).join(', ')}), von ${offen.postfach.email}?\n\nDas lässt sich nicht rückgängig machen.`)) return;
+      t.disabled = true; $('eVersandStatus').textContent = 'Bereitet den Versand vor …';
+      try { ids = (await versandAufruf({ aktion: 'starten', variante_id: offen.v.id, verteiler_ids: wahl })).versand_ids; }
+      catch (x) { $('eVersandStatus').innerHTML = '<span class="fehler">' + esc(x.message) + '</span>'; t.disabled = false; return; }
+    } else ids = offen.versaende.filter((s) => s.status === 'laeuft').map((s) => s.id);
+    try {
+      let r;
+      do {
+        r = await versandAufruf({ aktion: 'weiter', versand_ids: ids });
+        $('eVersandStatus').textContent = r.offen ? `Verschickt … noch ${r.offen} offen` : 'Fertig verschickt.';
+      } while (r.offen > 0 && (r.gesendet > 0 || r.fehler > 0));
+    } catch (x) { $('eVersandStatus').innerHTML = '<span class="fehler">' + esc(x.message) + ' Der Rest kann mit „Fortsetzen“ nachgeschickt werden.</span>'; }
+    const status = $('eVersandStatus').innerHTML;
+    await oeffnen(offen.a.id); plan($('einheit').value);
+    if ($('eVersandStatus')) $('eVersandStatus').innerHTML = status;
     return;
   }
   if (t.dataset.kZeigen || t.dataset.kUebernehmen || t.dataset.kErledigt) {
@@ -893,7 +963,133 @@ $('quellenPruefen').addEventListener('click', async () => {
   quellen($('einheit').value);
 });
 
+// ---------- Verteiler
+let vtDaten = [];
+async function verteilerLaden(org) {
+  const { data, error } = await sb.from('verteiler').select('id,name,gebiet_code,kontakt(count)').eq('organisation_id', org).order('name');
+  if (error) { $('vtListe').innerHTML = '<div class="fehler klein">' + esc(error.message) + '</div>'; return; }
+  vtDaten = (data || []).map((v) => ({ ...v, anzahl: v.kontakt?.[0]?.count || 0 }));
+  $('vtListe').innerHTML = vtDaten.length ? vtDaten.map((v) => `<div class="zeile" style="border-top:1px solid var(--ln);padding:8px 0">
+      <span><b>${esc(v.name)}</b> <span class="klein">· ${v.anzahl} Kontakte${v.gebiet_code ? ' · für ' + esc(gebietName[v.gebiet_code] || v.gebiet_code) : ''}</span></span>
+      <span style="display:flex;gap:6px"><button data-vt-oeffnen="${v.id}">Kontakte</button><button data-vt-export="${v.id}">CSV</button><button data-vt-weg="${v.id}">Löschen</button></span></div>`).join('')
+    : '<div class="leer">Noch kein Verteiler. Einfach eine CSV- oder Excel-Datei hochladen.</div>';
+  $('vtZiel').innerHTML = vtDaten.map((v) => `<option value="${v.id}">in „${esc(v.name)}“</option>`).join('') + '<option value="neu">als neuen Verteiler</option>';
+  if (!vtDaten.length) $('vtZiel').value = 'neu';
+  $('vtNeuName').hidden = $('vtZiel').value !== 'neu';
+}
+$('vtZiel').addEventListener('change', () => { $('vtNeuName').hidden = $('vtZiel').value !== 'neu'; });
+const VT_SPALTEN = { email: ['mail', 'e-mail', 'email', 'e-mail-adresse', 'mailadresse'], telefon: ['telefonnummer', 'telefon', 'tel', 'handy'], anrede: ['anrede'], name: ['name', 'vollständiger name'],
+  text: ['text'], grussformel: ['grußformel', 'grussformel'], signatur: ['signatur'], medium: ['medium', 'redaktion', 'medien'] };
+$('vtImport').addEventListener('click', async () => {
+  const org = $('einheit').value, datei = $('vtDatei').files[0];
+  if (!datei) { $('vtStatus').textContent = 'Bitte zuerst eine Datei auswählen.'; return; }
+  $('vtStatus').textContent = 'Liest die Datei …';
+  try {
+    const XLSX = await import('https://cdn.jsdelivr.net/npm/xlsx@0.18.5/+esm');
+    let wb;
+    if (/\.csv$/i.test(datei.name)) {
+      const text = await datei.text(), erste = text.split(/\r?\n/)[0];
+      wb = XLSX.read(text, { type: 'string', raw: true, FS: (erste.split(';').length > erste.split(',').length) ? ';' : ',' });
+    } else wb = XLSX.read(await datei.arrayBuffer());
+    const matrix = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: '' });
+    const ki = matrix.findIndex((z) => z.some((c) => VT_SPALTEN.email.includes(String(c).trim().toLowerCase())));
+    if (ki < 0) throw new Error('Keine Spalte „Mail“ oder „E-Mail“ gefunden.');
+    const kopf = matrix[ki].map((c) => String(c).trim().toLowerCase());
+    const idx = Object.fromEntries(Object.entries(VT_SPALTEN).map(([f, namen]) => [f, kopf.findIndex((c) => namen.includes(c))]));
+    const kontakte = matrix.slice(ki + 1).map((z) => Object.fromEntries(Object.entries(idx).map(([f, i]) => [f, i >= 0 ? String(z[i] ?? '').trim() : '']))).filter((k) => k.email);
+    if (!kontakte.length) throw new Error('Keine Kontakte in der Datei gefunden.');
+    let ziel = $('vtZiel').value;
+    if (ziel === 'neu') {
+      const name = $('vtNeuName').value.trim() || datei.name.replace(/\.[^.]+$/, '');
+      const { data, error } = await sb.from('verteiler').insert({ organisation_id: org, name }).select('id').single();
+      if (error) throw new Error(error.message); ziel = data.id;
+    }
+    let neu = 0, akt = 0, ung = 0;
+    for (let i = 0; i < kontakte.length; i += 500) {
+      const { data, error } = await sb.rpc('kontakte_import', { p_verteiler: ziel, p_kontakte: kontakte.slice(i, i + 500) });
+      if (error) throw new Error(error.message);
+      neu += data.neu; akt += data.aktualisiert; ung += data.ungueltig;
+    }
+    $('vtStatus').textContent = `Fertig: ${neu} neu, ${akt} aktualisiert${ung ? `, ${ung} ohne gültige Mail-Adresse übersprungen` : ''}.`;
+    $('vtDatei').value = ''; $('vtNeuName').value = ''; verteilerLaden(org);
+  } catch (x) { $('vtStatus').textContent = 'Fehler: ' + x.message; }
+});
+async function verteilerZeigen(id) {
+  const v = vtDaten.find((x) => x.id === id); if (!v) return;
+  const { data } = await sb.from('kontakt').select('id,email,name,medium,telefon,aktiv').eq('verteiler_id', id).order('medium').order('name').limit(2000);
+  const og = (await sb.from('organisation_gebiet').select('gebiet_code').eq('organisation_id', $('einheit').value)).data || [];
+  $('vtDetail').hidden = false;
+  $('vtDetail').innerHTML = `<div class="zeile"><h3 style="margin:0">${esc(v.name)}</h3><button data-vt-zu>Schließen</button></div>
+    ${og.length > 1 ? `<p class="klein">Gehört zu: <select data-vt-gebiet="${id}"><option value="">allen Fassungen</option>${og.map((g) => `<option value="${g.gebiet_code}" ${v.gebiet_code === g.gebiet_code ? 'selected' : ''}>${esc(gebietName[g.gebiet_code] || g.gebiet_code)}</option>`).join('')}</select> <span class="klein">(wird beim Versand dieser Fassung vorausgewählt)</span></p>` : ''}
+    <form data-vt-neu="${id}" class="zeile" style="justify-content:flex-start;gap:6px;margin:8px 0"><input name="email" type="email" placeholder="E-Mail" required> <input name="name" placeholder="Name"> <input name="medium" placeholder="Medium"> <button type="submit">Kontakt hinzufügen</button></form>
+    <table style="width:100%;border-collapse:collapse;font-size:14px">${(data || []).map((k) => `<tr style="border-top:1px solid var(--ln);${k.aktiv ? '' : 'opacity:.5'}"><td style="padding:5px 4px">${esc(k.email)}</td><td>${esc(k.name || '')}</td><td>${esc(k.medium || '')}</td><td>${esc(k.telefon || '')}</td><td style="text-align:right"><a href="#" class="klein" data-kt-weg="${k.id}">entfernen</a></td></tr>`).join('')}</table>`;
+  $('vtDetail').scrollIntoView({ behavior: 'smooth' });
+}
+$('tab-verteiler').addEventListener('click', async (e) => {
+  const d = e.target.dataset, org = $('einheit').value;
+  if (d.vtOeffnen) verteilerZeigen(d.vtOeffnen);
+  else if (d.vtZu !== undefined) $('vtDetail').hidden = true;
+  else if (d.vtWeg) {
+    const v = vtDaten.find((x) => x.id === d.vtWeg);
+    if (!confirm(`Verteiler „${v?.name}“ mit allen ${v?.anzahl} Kontakten löschen? Das lässt sich nicht rückgängig machen.`)) return;
+    const { error } = await sb.from('verteiler').delete().eq('id', d.vtWeg);
+    $('vtStatus').textContent = error ? 'Fehler: ' + (error.message.includes('foreign') ? 'An diesen Verteiler wurde schon verschickt, er bleibt fürs Protokoll erhalten.' : error.message) : 'Gelöscht.';
+    $('vtDetail').hidden = true; verteilerLaden(org);
+  } else if (d.vtExport) {
+    const v = vtDaten.find((x) => x.id === d.vtExport);
+    const { data } = await sb.from('kontakt').select('email,telefon,anrede,name,text,grussformel,signatur,medium').eq('verteiler_id', d.vtExport).eq('aktiv', true);
+    const zelle = (s) => '"' + String(s ?? '').replace(/"/g, '""') + '"';
+    const csv = ['Mail;Telefonnummer;Anrede;Name;Text;Grußformel;Signatur;Medium', ...(data || []).map((k) => [k.email, k.telefon, k.anrede, k.name, k.text, k.grussformel, k.signatur, k.medium].map(zelle).join(';'))].join('\r\n');
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' }));
+    a.download = (v?.name || 'verteiler').replace(/[^\wäöüÄÖÜß -]/g, '') + '.csv'; a.click();
+  } else if (d.ktWeg) {
+    e.preventDefault();
+    await sb.from('kontakt').delete().eq('id', d.ktWeg);
+    const vid = $('vtDetail').querySelector('[data-vt-neu]')?.dataset.vtNeu; await verteilerLaden(org); if (vid) verteilerZeigen(vid);
+  }
+});
+$('tab-verteiler').addEventListener('change', async (e) => {
+  if (!e.target.dataset.vtGebiet) return;
+  await sb.from('verteiler').update({ gebiet_code: e.target.value || null }).eq('id', e.target.dataset.vtGebiet);
+  verteilerLaden($('einheit').value);
+});
+$('tab-verteiler').addEventListener('submit', async (e) => {
+  const vid = e.target.dataset.vtNeu; if (!vid) return;
+  e.preventDefault();
+  const f = new FormData(e.target);
+  const { error } = await sb.rpc('kontakte_import', { p_verteiler: vid, p_kontakte: [{ email: f.get('email'), name: f.get('name'), medium: f.get('medium') }] });
+  $('vtStatus').textContent = error ? 'Fehler: ' + error.message : 'Kontakt hinzugefügt.';
+  await verteilerLaden($('einheit').value); verteilerZeigen(vid);
+});
+
+// ---------- Postfach
+async function postfachLaden(org) {
+  const { data: p } = await sb.from('postfach').select('*').eq('organisation_id', org).maybeSingle();
+  $('pfName').value = p?.absender_name || ''; $('pfMail').value = p?.email || ''; $('pfHost').value = p?.host || 'mail.kpoe.at';
+  $('pfPort').value = p?.port || 465; $('pfUser').value = p?.benutzer || ''; $('pfPasswort').value = '';
+  $('pfPasswort').placeholder = p ? 'Passwort (leer lassen = unverändert)' : 'Passwort des Postfachs';
+  $('pfPasswort').required = !p;
+  $('pfStatus').innerHTML = !p ? 'Noch kein Postfach eingerichtet.' : p.letzter_fehler ? '<span class="fehler">Anmeldung fehlgeschlagen: ' + esc(p.letzter_fehler) + '</span>'
+    : p.geprueft_am ? '✓ Anmeldung klappt (geprüft ' + zeit(p.geprueft_am) + ').' : 'Gespeichert, noch nicht geprüft.';
+}
+async function versandAufruf(body) {
+  const { data, error } = await sb.functions.invoke('versand', { body: { org: $('einheit').value, ...body } });
+  if (error) { let text = error.message; try { text = (await error.context.json()).fehler; } catch {} throw new Error(text); }
+  return data;
+}
+$('formPostfach').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  $('pfStatus').textContent = 'Speichert und meldet sich testweise beim Postfach an …';
+  try {
+    const r = await versandAufruf({ aktion: 'postfach', absender_name: $('pfName').value, email: $('pfMail').value, passwort: $('pfPasswort').value || undefined,
+      host: $('pfHost').value, port: Number($('pfPort').value), benutzer: $('pfUser').value });
+    await postfachLaden($('einheit').value);
+    if (!r.ok) $('pfStatus').innerHTML = '<span class="fehler">Gespeichert, aber die Anmeldung klappt nicht: ' + esc(r.fehler) + '</span>';
+  } catch (x) { $('pfStatus').innerHTML = '<span class="fehler">' + esc(x.message) + '</span>'; }
+});
+
 async function einstellungen(org) {
+  postfachLaden(org);
   const o = einheiten.find((x) => x.id === org);
   const [h, zg, og] = await Promise.all([
     sb.from('hausstil').select('slogans,schlussabsatz,hinweise,rueckfrage_name,rueckfrage_funktion,rueckfrage_mail,rueckfrage_telefon').eq('organisation_id', org).maybeSingle(),
