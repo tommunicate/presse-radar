@@ -79,8 +79,8 @@ try { $('name').value = localStorage.getItem('freigabeName') || ''; } catch {}
 $('name').addEventListener('change', () => { try { localStorage.setItem('freigabeName', $('name').value); } catch {} });
 
 function markieren() {
-  const box = document.querySelector('.text'); if (!box || !daten) return;
-  box.innerHTML = absaetze(daten.text);
+  const box = document.getElementById('dok'); if (!box || !daten) return;
+  box.innerHTML = `<h1 style="font-family:Arial,sans-serif;font-size:22px;margin:4px 0 16px">${esc(daten.titel)}</h1><div class="text">${absaetze(daten.text)}</div>`;
   for (const k of liste.filter((k) => k.stelle && !k.erledigt)) {
     const walker = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
     let n; while ((n = walker.nextNode())) {
@@ -104,7 +104,7 @@ async function kommentareLaden() {
 // Markieren → Knopf „Kommentieren“
 function auswahlPruefen() {
   const s = window.getSelection(); const txt = s && s.toString().trim();
-  const box = document.querySelector('.text');
+  const box = document.getElementById('dok');
   if (!txt || !box || !box.contains(s.anchorNode)) { $('knopf').style.display = 'none'; return; }
   const r = s.getRangeAt(0).getBoundingClientRect();
   stelle = txt.replace(/\s+/g, ' ').slice(0, 1000);
@@ -136,9 +136,8 @@ async function laden() {
   const { data, error } = await sb.rpc('freigabe_lesen', { p_token: token });
   if (error) { $('inhalt').innerHTML = `<span class="fehler">${esc(error.message)}</span>`; return; }
   $('inhalt').innerHTML = `<p class="klein">${esc(data.einheit)}${data.empfaenger ? ' · für ' + esc(data.empfaenger) : ''}</p>
-    <h1 style="font-family:Arial,sans-serif;font-size:22px;margin:4px 0 16px">${esc(data.titel)}</h1>
-    <div class="text">${absaetze(data.text)}</div>`;
-  daten = data; $('frage').hidden = false; $('hilfe').hidden = false;
+    <div id="dok"></div>`;
+  daten = data; $('frage').hidden = false; $('hilfe').hidden = false; markieren();
   kommentareLaden();
   if (data.entscheidung) {
     $('status').innerHTML = `<span class="antwort">Deine Antwort: ${data.entscheidung === 'passt' ? 'Passt so' : 'Änderung nötig'}${data.kommentar ? ' – „' + esc(data.kommentar) + '“' : ''}. Du kannst sie jederzeit ändern.</span>`;

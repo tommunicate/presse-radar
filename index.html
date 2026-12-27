@@ -618,7 +618,9 @@ $('entwurf').addEventListener('click', async (e) => {
   if (t.dataset.kZeigen || t.dataset.kUebernehmen || t.dataset.kErledigt) {
     const id = t.dataset.kZeigen || t.dataset.kUebernehmen || t.dataset.kErledigt;
     const k = offen.links.flatMap((l) => l.freigabe_kommentar || []).find((x) => x.id === id); if (!k) return;
-    const feld = $('eText');
+    const muster0 = k.stelle ? new RegExp(k.stelle.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+')) : null;
+    const imTitel = muster0 && !$('eText').value.match(muster0) && $('eTitel').value.match(muster0);
+    const feld = imTitel ? $('eTitel') : $('eText');
     const muster = k.stelle ? new RegExp(k.stelle.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+')) : null;
     const treffer = muster ? feld.value.match(muster) : null;
     if (t.dataset.kZeigen) {
@@ -636,7 +638,7 @@ $('entwurf').addEventListener('click', async (e) => {
     }
     await sb.from('freigabe_kommentar').update({ erledigt: true }).eq('id', id);
     k.erledigt = true;
-    const text = feld.value, titel = $('eTitel').value, status = $('eStatus').textContent;
+    const text = $('eText').value, titel = $('eTitel').value, status = $('eStatus').textContent;
     zeichneEntwurf(); $('eText').value = text; $('eTitel').value = titel; $('eStatus').textContent = status;
     if (t.dataset.kUebernehmen) { const s = $('eSpeichern'); if (s) { s.classList.add('primar'); s.textContent = 'Änderungen speichern •'; } }
     return;
