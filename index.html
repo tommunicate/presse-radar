@@ -153,6 +153,17 @@
         <div id="pfStatus" class="klein" role="status"></div>
       </div>
       <div class="karte">
+        <h3 style="margin-top:0">Mailvorlage</h3>
+        <p class="klein" style="margin-top:0">So beginnt und endet jede Aussendungs-Mail. Der Begleittext ist für alle Empfänger gleich und muss vor dem Versand eingetragen sein. Anrede, Grußformel und Signatur aus dem Verteiler (CSV) haben Vorrang, sonst gilt, was hier steht.</p>
+        <form id="formVorlage" style="display:grid;gap:8px;max-width:720px">
+          <label class="klein">Anrede (wenn im Verteiler leer)<input id="mvAnrede" placeholder="Sehr geehrte Damen und Herren," style="width:100%"></label>
+          <label class="klein">Begleittext (Pflicht)<textarea id="mvText" rows="3" placeholder="z. B. anbei übermitteln wir Ihnen unsere aktuelle Presseaussendung mit der Bitte um Veröffentlichung." style="width:100%"></textarea></label>
+          <label class="klein">Grußformel (wenn im Verteiler leer)<input id="mvGruss" placeholder="Mit freundlichen Grüßen" style="width:100%"></label>
+          <label class="klein">Signatur (wenn im Verteiler leer)<textarea id="mvSignatur" rows="3" placeholder="Name&#10;Funktion&#10;Mail · Telefon" style="width:100%"></textarea></label>
+          <div><button class="primar" type="submit">Mailvorlage speichern</button> <span id="mvStatus" class="klein" role="status"></span></div>
+        </form>
+      </div>
+      <div class="karte">
         <h3 style="margin-top:0">Google Drive</h3>
         <p class="klein" style="margin-top:0">Optional. Damit liest die App euren Redaktionsplan aus Google Sheets und legt Entwürfe als Google Doc in eurem Drive ab.</p>
         <div class="zeile" style="justify-content:flex-start;align-items:center"><span id="gStatus" class="klein">…</span>
@@ -576,12 +587,13 @@ async function oeffnen(aussendungId, hinweise) {
     sb.from('zitat').select('id,text,freigegeben,zitatgeber(vorname,nachname,funktion)').eq('variante_id', v.id),
     sb.from('ki_nutzung').select('id', { count: 'exact', head: true }).eq('variante_id', v.id).eq('art', 'ueberarbeitung'),
   ]);
-  const [{ data: vts }, { data: vss }, { data: pf }] = await Promise.all([
+  const [{ data: vts }, { data: vss }, { data: pf }, { data: mv }] = await Promise.all([
     sb.from('verteiler').select('id,name,gebiet_code,kontakt(count)').eq('organisation_id', $('einheit').value).order('name'),
     sb.from('versand').select('id,zeit,betreff,anzahl,gesendet,fehler,status,verteiler(name)').eq('variante_id', v.id).neq('status', 'test').order('zeit'),
-    sb.from('postfach').select('email,geprueft_am').eq('organisation_id', $('einheit').value).maybeSingle()]);
+    sb.from('postfach').select('email,geprueft_am').eq('organisation_id', $('einheit').value).maybeSingle(),
+    sb.from('mailvorlage').select('text').eq('organisation_id', $('einheit').value).maybeSingle()]);
   const { data: links } = await sb.from('freigabe_link').select('token,empfaenger,erstellt_am,entscheidung,kommentar,beantwortet_am,freigabe_kommentar(id,stelle,kommentar,vorschlag,von,erstellt_am,erledigt)').eq('variante_id', v.id).order('erstellt_am');
-  offen = { a, v, vs, gebiete: (og || []).map((g) => g.gebiet_code), fassungen: f.data || [], zitate: z.data || [], frei: Math.max(0, 2 - (n.count || 0)), links: links || [], verteiler: (vts || []).map((x) => ({ ...x, anzahl: x.kontakt?.[0]?.count || 0 })), versaende: vss || [], postfach: pf, hinweise: hinweise || (offen && offen.a.id === aussendungId ? offen.hinweise : null) };
+  offen = { a, v, vs, gebiete: (og || []).map((g) => g.gebiet_code), fassungen: f.data || [], zitate: z.data || [], frei: Math.max(0, 2 - (n.count || 0)), links: links || [], verteiler: (vts || []).map((x) => ({ ...x, anzahl: x.kontakt?.[0]?.count || 0 })), versaende: vss || [], postfach: pf, vorlageText: mv?.text || '', hinweise: hinweise || (offen && offen.a.id === aussendungId ? offen.hinweise : null) };
   offen.gezeigt = offen.fassungen.length ? offen.fassungen[offen.fassungen.length - 1].nr : null;
   zeichneEntwurf();
   $('entwurf').scrollIntoView({ behavior: 'smooth' });
@@ -632,7 +644,8 @@ function zeichneEntwurf() {
       : !offen.verteiler.length ? '<p class="klein">Noch kein Verteiler. Im Tab „Verteiler“ eine CSV-Datei hochladen.</p>'
       : `<div style="display:flex;gap:10px;flex-wrap:wrap;margin:6px 0">${offen.verteiler.map((x) => `<label class="klein" style="border:1px solid var(--ln);border-radius:8px;padding:6px 10px"><input type="checkbox" data-vt-wahl="${x.id}" ${(x.gebiet_code || null) === (v.gebiet_code || null) ? 'checked' : ''}> ${esc(x.name)} (${x.anzahl})</label>`).join('')}</div>
       <p style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0"><button id="eTestmail">Testmail an ${esc(offen.postfach.email)}</button> <button class="primar" id="eSenden">Jetzt versenden</button> <span id="eVersandStatus" class="klein" style="align-self:center"></span></p>
-      <p class="klein" style="margin:0">Jeder Kontakt bekommt eine eigene Mail mit seiner Anrede, Grußformel und Signatur, verschickt von ${esc(offen.postfach.email)}. Ungespeicherte Änderungen bitte vorher speichern.</p>`}` : ''}
+      ${offen.vorlageText ? '' : '<p class="klein fehler" style="margin:0 0 4px">Es fehlt noch der Begleittext für die Mail. Bitte unter Einstellungen → Mailvorlage eintragen.</p>'}
+      <p class="klein" style="margin:0">Aufbau jeder Mail: Anrede, Begleittext (für alle gleich), Aussendung, Grußformel, Signatur. Verschickt von ${esc(offen.postfach.email)}. Ungespeicherte Änderungen bitte vorher speichern.</p>`}` : ''}
     <h4 style="margin:14px 0 6px">Neu schreiben lassen</h4>
     <div class="zeile"><input id="eWunsch" placeholder="Was soll anders werden? z. B. kürzer, schärfer gegen die Stadtregierung, anderes Zitat" style="flex:1;min-width:260px">
     <button class="primar" id="eNeu">Neu schreiben (${frei > 0 ? 'noch ' + frei + ' frei' : 'zählt als Aussendung'})</button></div>`;
@@ -688,7 +701,8 @@ $('entwurf').addEventListener('click', async (e) => {
   }
   if (t.id === 'eTestmail') {
     t.disabled = true; $('eVersandStatus').textContent = 'Schickt die Testmail …';
-    try { const r = await versandAufruf({ aktion: 'test', variante_id: offen.v.id }); $('eVersandStatus').textContent = 'Testmail an ' + r.an + ' verschickt. Bitte im Postfach ansehen.'; }
+    const wahlT = [...document.querySelectorAll('[data-vt-wahl]:checked')].map((c) => c.dataset.vtWahl);
+    try { const r = await versandAufruf({ aktion: 'test', variante_id: offen.v.id, verteiler_ids: wahlT }); $('eVersandStatus').innerHTML = 'Testmail an ' + esc(r.an) + ' verschickt. Bitte im Postfach ansehen.' + (r.ohne_text ? ' <span class="fehler">Ohne Begleittext – bitte unter Einstellungen → Mailvorlage eintragen.</span>' : ''); }
     catch (x) { $('eVersandStatus').innerHTML = '<span class="fehler">' + esc(x.message) + '</span>'; }
     t.disabled = false; return;
   }
@@ -884,11 +898,11 @@ function pressBloecke(titel, text) {
     if (zeilen.length === 1 && z0.length < 100 && !/[.!?“"»:]$/.test(z0) && !PR_LABEL.test(z0)) { bl.push({ art: 'ueberschrift', zeilen: [[{ t: z0 }]] }); return; }
     const zitat = /^[„"»]/.test(z0);
     bl.push({ art: zitat ? 'zitat' : 'absatz', zeilen: zeilen.map((z) => {
-      const m = z.match(PR_LABEL);
+      const vor = (z.match(/^\s*[–\-•·]\s*/) || [''])[0], zz = z.slice(vor.length), m = zz.match(PR_LABEL);
       if (m) {
-        const k = z.indexOf(':'), rest = z.slice(k + 1), kursiv = /^Hinweis für/.test(m[1]);
+        const k = zz.indexOf(':'), rest = zz.slice(k + 1), kursiv = /^Hinweis für/.test(m[1]);
         kursivNaechste = kursiv && !m[2].trim();
-        return [{ t: z.slice(0, k + 1), b: true }, ...(rest.trim() ? [{ t: rest, i: kursiv }] : [])];
+        return [...(vor ? [{ t: vor }] : []), { t: zz.slice(0, k + 1), b: true }, ...(rest.trim() ? [{ t: rest, i: kursiv }] : [])];
       }
       if (kursivNaechste) { kursivNaechste = false; return [{ t: z, i: true }]; }
       if (zitat) return [{ t: z, i: true }];
@@ -1030,7 +1044,17 @@ $('vtImport').addEventListener('click', async () => {
       if (error) throw new Error(error.message);
       neu += data.neu; akt += data.aktualisiert; ung += data.ungueltig;
     }
-    $('vtStatus').textContent = `Fertig: ${neu} neu, ${akt} aktualisiert${ung ? `, ${ung} ohne gültige Mail-Adresse übersprungen` : ''}.`;
+    let vlHinweis = '';
+    const haeufig = (f) => { const z = {}; kontakte.forEach((k) => { if (k[f]) z[k[f]] = (z[k[f]] || 0) + 1; }); return Object.entries(z).sort((a, b) => b[1] - a[1])[0]?.[0] || null; };
+    const { data: vl } = await sb.from('mailvorlage').select('*').eq('organisation_id', org).maybeSingle();
+    if (!vl?.text) {
+      const txt = haeufig('text');
+      if (txt) {
+        await sb.from('mailvorlage').upsert({ organisation_id: org, text: txt, anrede: vl?.anrede || null, grussformel: vl?.grussformel || haeufig('grussformel'), signatur: vl?.signatur || haeufig('signatur'), geaendert_am: new Date().toISOString() });
+        vlHinweis = ' Begleittext aus der Datei als Mailvorlage übernommen (Einstellungen → Mailvorlage).';
+      } else vlHinweis = ' Achtung: In der Datei steht kein Begleittext (Spalte „Text“). Bitte unter Einstellungen → Mailvorlage eintragen.';
+    }
+    $('vtStatus').textContent = `Fertig: ${neu} neu, ${akt} aktualisiert${ung ? `, ${ung} ohne gültige Mail-Adresse übersprungen` : ''}.` + vlHinweis;
     $('vtDatei').value = ''; $('vtNeuName').value = ''; verteilerLaden(org);
   } catch (x) { $('vtStatus').textContent = 'Fehler: ' + x.message; }
 });
@@ -1108,8 +1132,21 @@ $('formPostfach').addEventListener('submit', async (e) => {
   } catch (x) { $('pfStatus').innerHTML = '<span class="fehler">' + esc(x.message) + '</span>'; }
 });
 
+async function vorlageLaden(org) {
+  const { data } = await sb.from('mailvorlage').select('*').eq('organisation_id', org).maybeSingle();
+  $('mvAnrede').value = data?.anrede || ''; $('mvText').value = data?.text || ''; $('mvGruss').value = data?.grussformel || ''; $('mvSignatur').value = data?.signatur || '';
+  $('mvStatus').innerHTML = data?.text ? '' : '<span class="fehler">Begleittext fehlt noch.</span>';
+  return data;
+}
+$('formVorlage').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const n = (s) => s.trim() || null;
+  const { error } = await sb.from('mailvorlage').upsert({ organisation_id: $('einheit').value, anrede: n($('mvAnrede').value), text: n($('mvText').value),
+    grussformel: n($('mvGruss').value), signatur: n($('mvSignatur').value), geaendert_am: new Date().toISOString() });
+  $('mvStatus').innerHTML = error ? '<span class="fehler">' + esc(error.message) + '</span>' : (n($('mvText').value) ? '✓ Gespeichert.' : '<span class="fehler">Gespeichert, aber der Begleittext fehlt noch.</span>');
+});
 async function einstellungen(org) {
-  postfachLaden(org);
+  postfachLaden(org); vorlageLaden(org);
   const o = einheiten.find((x) => x.id === org);
   const [h, zg, og] = await Promise.all([
     sb.from('hausstil').select('slogans,schlussabsatz,hinweise,rueckfrage_name,rueckfrage_funktion,rueckfrage_mail,rueckfrage_telefon').eq('organisation_id', org).maybeSingle(),

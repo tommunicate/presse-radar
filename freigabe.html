@@ -78,11 +78,11 @@ function pressBloecke(titel, text) {
     if (zeilen.length === 1 && z0.length < 100 && !/[.!?“"»:]$/.test(z0) && !PR_LABEL.test(z0)) { bl.push({ art: 'ueberschrift', zeilen: [[{ t: z0 }]] }); return; }
     const zitat = /^[„"»]/.test(z0);
     bl.push({ art: zitat ? 'zitat' : 'absatz', zeilen: zeilen.map((z) => {
-      const m = z.match(PR_LABEL);
+      const vor = (z.match(/^\s*[–\-•·]\s*/) || [''])[0], zz = z.slice(vor.length), m = zz.match(PR_LABEL);
       if (m) {
-        const k = z.indexOf(':'), rest = z.slice(k + 1), kursiv = /^Hinweis für/.test(m[1]);
+        const k = zz.indexOf(':'), rest = zz.slice(k + 1), kursiv = /^Hinweis für/.test(m[1]);
         kursivNaechste = kursiv && !m[2].trim();
-        return [{ t: z.slice(0, k + 1), b: true }, ...(rest.trim() ? [{ t: rest, i: kursiv }] : [])];
+        return [...(vor ? [{ t: vor }] : []), { t: zz.slice(0, k + 1), b: true }, ...(rest.trim() ? [{ t: rest, i: kursiv }] : [])];
       }
       if (kursivNaechste) { kursivNaechste = false; return [{ t: z, i: true }]; }
       if (zitat) return [{ t: z, i: true }];
