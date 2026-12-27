@@ -23,6 +23,9 @@
   .kom.erl { opacity:.55; border-color:var(--ln); background:#fafafa; }
   .zitat { font-style:italic; color:var(--mt); font-size:13px; }
   input { font:inherit; padding:8px 10px; border:1px solid var(--ln); border-radius:8px; }
+  .vor del { background:#fde2e2; color:#a00; text-decoration:line-through; }
+  .vor ins { background:#dcfce7; color:#1d7a3a; text-decoration:none; margin-left:2px; }
+  .vor { cursor:pointer; }
   .antwort { background:var(--okbg); color:var(--ok); padding:10px 14px; border-radius:8px; }
 </style>
 </head>
@@ -32,10 +35,10 @@
   <div id="hilfe" class="karte klein" hidden>Zum Kommentieren eine Textstelle markieren und auf „Kommentieren“ tippen. Dein Name: <input id="name" placeholder="z. B. Tobias" style="max-width:180px"></div>
   <div id="inhalt" class="karte">Lädt …</div>
   <div id="kommentarBox" class="karte" hidden>
-    <b>Diese Stelle</b>
-    <div id="kStelle" class="zitat" style="margin:6px 0"></div>
-    <label class="klein">So soll es heißen (direkt umschreiben, optional)</label>
-    <textarea id="kVorschlag" style="min-height:60px"></textarea>
+    <label class="klein">Markierte Stelle</label>
+    <div id="kStelle" style="margin:4px 0 12px;padding:8px 10px;background:#fff1a8;border-radius:8px"></div>
+    <label class="klein">Ersetzen durch (leer lassen, wenn du nur kommentieren willst)</label>
+    <textarea id="kVorschlag" style="min-height:60px" placeholder="Neuer Text für diese Stelle"></textarea>
     <label class="klein">Kommentar (optional)</label>
     <textarea id="kText" placeholder="z. B. Hier bitte das Datum ergänzen" style="min-height:60px"></textarea>
     <p style="display:flex;gap:8px;margin:10px 0 0"><button class="ja" id="kSpeichern">Kommentar speichern</button><button id="kAbbrechen">Abbrechen</button></p>
@@ -86,7 +89,12 @@ function markieren() {
     let n; while ((n = walker.nextNode())) {
       const i = n.data.indexOf(k.stelle);
       if (i >= 0) { const r = document.createRange(); r.setStart(n, i); r.setEnd(n, i + k.stelle.length);
-        const m = document.createElement('mark'); m.title = k.vorschlag ? '→ ' + k.vorschlag : (k.kommentar || ''); m.dataset.k = k.id; r.surroundContents(m); break; }
+        let m;
+        if (k.vorschlag) { m = document.createElement('span'); m.className = 'vor'; r.deleteContents();
+          const del = document.createElement('del'); del.textContent = k.stelle; const ins = document.createElement('ins'); ins.textContent = k.vorschlag;
+          m.append(del, ins); r.insertNode(m); }
+        else { m = document.createElement('mark'); r.surroundContents(m); }
+        m.title = k.kommentar || (k.vorschlag ? 'Änderungsvorschlag' : ''); m.dataset.k = k.id; break; }
     }
   }
 }
@@ -117,7 +125,7 @@ document.addEventListener('selectionchange', () => setTimeout(auswahlPruefen, 30
 $('knopf').addEventListener('mousedown', (e) => e.preventDefault());
 $('knopf').addEventListener('click', () => {
   $('knopf').style.display = 'none';
-  $('kStelle').textContent = '„' + stelle + '“'; $('kText').value = ''; $('kVorschlag').value = stelle;
+  $('kStelle').textContent = '„' + stelle + '“'; $('kText').value = ''; $('kVorschlag').value = '';
   $('kommentarBox').hidden = false; $('kVorschlag').focus();
   $('kommentarBox').scrollIntoView({ behavior: 'smooth', block: 'center' });
 });
@@ -129,7 +137,7 @@ $('kSpeichern').addEventListener('click', async () => {
   if (error) { alert(error.message); return; }
   $('kommentarBox').hidden = true; window.getSelection().removeAllRanges(); kommentareLaden();
 });
-document.addEventListener('click', (e) => { if (e.target.dataset.k) document.getElementById('k-' + e.target.dataset.k)?.scrollIntoView({ behavior: 'smooth', block: 'center' }); });
+document.addEventListener('click', (e) => { const z = e.target.closest && e.target.closest('[data-k]'); if (z) document.getElementById('k-' + z.dataset.k)?.scrollIntoView({ behavior: 'smooth', block: 'center' }); });
 
 async function laden() {
   if (!token) { $('inhalt').innerHTML = '<span class="fehler">Der Link ist unvollständig.</span>'; return; }

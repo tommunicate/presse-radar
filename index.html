@@ -30,6 +30,13 @@
   a { color:#1D4673; }
   .leer { text-align:center; color:var(--mt); padding:30px; }
   textarea { font:inherit; padding:10px; border:1px solid #D6D3CB; border-radius:8px; width:100%; background:#fff; }
+  .hl-wrap { position:relative; }
+  .hl, .hl-ta { font:inherit; font-size:15px; line-height:1.55; padding:10px; border:1px solid #D6D3CB; border-radius:8px; width:100%; box-sizing:border-box; white-space:pre-wrap; overflow-wrap:break-word; letter-spacing:normal; }
+  .hl { position:absolute; inset:0; color:transparent; background:#fff; overflow:hidden; pointer-events:none; }
+  .hl-ta { position:relative; background:transparent; resize:vertical; overflow:hidden; display:block; }
+  .hl mark { color:transparent; border-radius:3px; }
+  .hl mark.alt { background:#fde68a; }
+  .hl mark.neu { background:#bbf7d0; }
   .warn { background:var(--gb); color:var(--gt); border-radius:10px; padding:10px 14px; margin:10px 0; }
   .fass { display:inline-block; margin:0 6px 6px 0; padding:3px 10px; border-radius:999px; border:1px solid var(--ln); background:#fff; font-size:13px; cursor:pointer; }
   .fass.aktiv { background:var(--tx); color:#fff; border-color:var(--tx); }
@@ -561,7 +568,7 @@ function zeichneEntwurf() {
     <div style="margin:8px 0">${fassungen.map((x) => `<span class="fass ${x.nr === g?.nr ? 'aktiv' : ''}" data-fassung="${x.nr}" title="${esc(FART[x.art])} · ${zeit(x.erstellt_am)}">Fassung ${x.nr} · ${esc(FART[x.art])}</span>`).join('')}</div>
     <label class="klein">Titel<br><input id="eTitel" value="${esc(istNeueste ? (v.gebiet_code && neueste?.titel ? neueste.titel : a.titel) : (g.titel || a.titel))}" style="width:100%" ${istNeueste ? '' : 'readonly'}></label>
     ${(() => { const offeneK = istNeueste ? offen.links.flatMap((l) => (l.freigabe_kommentar || []).filter((k) => !k.erledigt)).sort((x, y) => x.erstellt_am.localeCompare(y.erstellt_am)) : [];
-      const feld = `<label class="klein">Text<br><textarea id="eText" rows="18" ${istNeueste ? '' : 'readonly'}>${esc(istNeueste ? v.text : g.text)}</textarea></label>`;
+      const feld = `<label class="klein">Text</label><div class="hl-wrap"><div id="eHl" class="hl" aria-hidden="true"></div><textarea id="eText" class="hl-ta" rows="18" ${istNeueste ? '' : 'readonly'}>${esc(istNeueste ? v.text : g.text)}</textarea></div>`;
       if (!offeneK.length) return feld;
       return `<div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(220px,320px);gap:12px;align-items:start">${feld}
         <div><div class="klein" style="margin-bottom:4px"><b>Anmerkungen aus der Freigabe (${offeneK.length})</b></div>${offeneK.map((k) => `
@@ -588,6 +595,29 @@ function zeichneEntwurf() {
     <h4 style="margin:14px 0 6px">Neu schreiben lassen</h4>
     <div class="zeile"><input id="eWunsch" placeholder="Was soll anders werden? z. B. kürzer, schärfer gegen die Stadtregierung, anderes Zitat" style="flex:1;min-width:260px">
     <button class="primar" id="eNeu">Neu schreiben (${frei > 0 ? 'noch ' + frei + ' frei' : 'zählt als Aussendung'})</button></div>`;
+  hlEinrichten();
+}
+// Markierungen im Text: gelb = Stelle mit offener Anmerkung, grün = gerade übernommener Vorschlag (bis zum Speichern)
+const stellenMuster = (s) => new RegExp(s.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+'));
+function hlAktualisieren() {
+  const ta = $('eText'), hl = $('eHl'); if (!ta || !hl || !offen) return;
+  ta.style.height = 'auto'; ta.style.height = Math.max(ta.scrollHeight, 380) + 'px';
+  const wert = ta.value, bereiche = [];
+  const offeneK = offen.links.flatMap((l) => (l.freigabe_kommentar || []).filter((k) => !k.erledigt && k.stelle));
+  for (const k of offeneK) { const m = wert.match(stellenMuster(k.stelle)); if (m) bereiche.push([m.index, m.index + m[0].length, 'alt']); }
+  for (const s of offen.neu || []) { const i = wert.indexOf(s); if (i >= 0) bereiche.push([i, i + s.length, 'neu']); }
+  bereiche.sort((a, b) => a[0] - b[0]);
+  let html = '', pos = 0;
+  for (const [a, b, art] of bereiche) { if (a < pos) continue; html += esc(wert.slice(pos, a)) + `<mark class="${art}">${esc(wert.slice(a, b))}</mark>`; pos = b; }
+  hl.innerHTML = html + esc(wert.slice(pos)) + '\n ';
+  const titelK = offeneK.some((k) => !wert.match(stellenMuster(k.stelle)) && $('eTitel')?.value.match(stellenMuster(k.stelle)));
+  if ($('eTitel')) $('eTitel').style.background = titelK ? '#fff1a8' : ((offen.neu || []).some((s) => $('eTitel').value.includes(s)) ? '#dcfce7' : '');
+}
+function hlEinrichten() {
+  const ta = $('eText'); if (!ta) return;
+  ta.addEventListener('input', hlAktualisieren);
+  $('eTitel')?.addEventListener('input', hlAktualisieren);
+  hlAktualisieren();
 }
 $('entwurf').addEventListener('click', async (e) => {
   const t = e.target;
@@ -632,6 +662,7 @@ $('entwurf').addEventListener('click', async (e) => {
     if (t.dataset.kUebernehmen) {
       if (!treffer) { $('eStatus').textContent = 'Diese Stelle steht so nicht mehr im Text, bitte von Hand ändern.'; return; }
       feld.value = feld.value.slice(0, treffer.index) + k.vorschlag + feld.value.slice(treffer.index + treffer[0].length);
+      (offen.neu ||= []).push(k.vorschlag);
       feld.focus(); feld.setSelectionRange(treffer.index, treffer.index + k.vorschlag.length);
       $('eStatus').textContent = 'Übernommen. Zum Abschluss „Änderungen speichern“ drücken.';
       const s = $('eSpeichern'); if (s) { s.classList.add('primar'); s.textContent = 'Änderungen speichern •'; }
@@ -639,7 +670,7 @@ $('entwurf').addEventListener('click', async (e) => {
     await sb.from('freigabe_kommentar').update({ erledigt: true }).eq('id', id);
     k.erledigt = true;
     const text = $('eText').value, titel = $('eTitel').value, status = $('eStatus').textContent;
-    zeichneEntwurf(); $('eText').value = text; $('eTitel').value = titel; $('eStatus').textContent = status;
+    zeichneEntwurf(); $('eText').value = text; $('eTitel').value = titel; $('eStatus').textContent = status; hlAktualisieren();
     if (t.dataset.kUebernehmen) { const s = $('eSpeichern'); if (s) { s.classList.add('primar'); s.textContent = 'Änderungen speichern •'; } }
     return;
   }
