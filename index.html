@@ -752,8 +752,9 @@ function zeichneEntwurf() {
           <input id="eEinzelName" placeholder="Nachname / Vorname">
         </div>
         <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:6px">
-          ${offen.verteiler.length ? `<label class="klein"><input type="checkbox" id="eEinzelAufnehmen"> auch in den Verteiler aufnehmen:</label>
-          <select id="eEinzelVt">${offen.verteiler.map((x) => `<option value="${x.id}" ${(x.gebiet_code || null) === (v.gebiet_code || null) ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>` : ''}
+          <label class="klein"><input type="checkbox" id="eEinzelAufnehmen" checked> auch in den Verteiler aufnehmen:</label>
+          <select id="eEinzelVt">${offen.verteiler.map((x) => `<option value="${x.id}" ${(x.gebiet_code || null) === (v.gebiet_code || null) ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}<option value="neu" ${offen.verteiler.length ? '' : 'selected'}>neuer Verteiler …</option></select>
+          <input id="eEinzelVtName" placeholder="Name des neuen Verteilers" ${offen.verteiler.length ? 'hidden' : ''}>
           <button class="primar" id="eEinzelSenden">Jetzt an diese Adresse schicken</button> <span id="eEinzelStatus" class="klein"></span>
         </div>
       </details>` : ''}` : ''}
@@ -790,6 +791,7 @@ async function verkleinern(datei, max = 2000, qualitaet = 0.85) {
 }
 $('entwurf').addEventListener('change', async (e) => {
   const t = e.target;
+  if (t.id === 'eEinzelVt') { $('eEinzelVtName').hidden = t.value !== 'neu'; return; }
   if (t.id === 'eFoto') {
     const org = $('einheit').value, dateien = [...t.files].slice(0, 3 - offen.fotos.length);
     try {
@@ -856,8 +858,16 @@ $('entwurf').addEventListener('click', async (e) => {
     if (!confirm(`„${$('eTitel').value}“ jetzt an ${gut.join(', ')} schicken, von ${offen.postfach.email}?`)) return;
     t.disabled = true; $('eEinzelStatus').textContent = 'Wird verschickt …';
     try {
-      if ($('eEinzelAufnehmen')?.checked && $('eEinzelVt')?.value) {
-        const { error } = await sb.rpc('kontakte_import', { p_verteiler: $('eEinzelVt').value, p_kontakte: empf.map((x) => ({ email: x.email, anrede: x.anrede, name: x.name })) });
+      if ($('eEinzelAufnehmen')?.checked) {
+        let vid = $('eEinzelVt').value;
+        if (vid === 'neu') {
+          const name = $('eEinzelVtName').value.trim();
+          if (!name) throw new Error('Bitte einen Namen für den neuen Verteiler eintragen (oder das Häkchen entfernen).');
+          const nv = await sb.from('verteiler').insert({ organisation_id: $('einheit').value, name, gebiet_code: offen.v.gebiet_code || null }).select('id').single();
+          if (nv.error) throw new Error(nv.error.message);
+          vid = nv.data.id;
+        }
+        const { error } = await sb.rpc('kontakte_import', { p_verteiler: vid, p_kontakte: empf.map((x) => ({ email: x.email, anrede: x.anrede, name: x.name })) });
         if (error) throw new Error('Aufnehmen in den Verteiler: ' + error.message);
       }
       const r = await versandAufruf({ aktion: 'einzeln', variante_id: offen.v.id, empfaenger: empf, signatur_id: $('eSignatur')?.value || null });
