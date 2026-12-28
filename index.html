@@ -1221,14 +1221,25 @@ async function bildHochladen(org, datei, ordner) {
   if (error) throw new Error(error.message);
   return { pfad, url: sb.storage.from('medien').getPublicUrl(pfad).data.publicUrl };
 }
-// eingebettete Bilder (data:…, z. B. aus Thunderbird) hochladen und durch Links ersetzen
+// Bilder der Signatur in den eigenen Speicher übernehmen: eingebettete (data:…) und fremd verlinkte
+// (z. B. Social-Icons von icons8). Fremde Bildserver blockieren oft das Nachladen in Mailprogrammen.
+const EIGENER_SPEICHER = 'jxigkyyfuruwzljybvcy.supabase.co/storage/';
 async function sigBilderAuslagern(org, html) {
   const d = new DOMParser().parseFromString('<div>' + html + '</div>', 'text/html');
-  for (const img of d.querySelectorAll('img[src^="data:"]')) {
-    const blob = await (await fetch(img.getAttribute('src'))).blob();
-    img.setAttribute('src', (await bildHochladen(org, blob, 'signatur')).url);
+  const schon = {}, fehler = [];
+  for (const img of d.querySelectorAll('img[src]')) {
+    const src = img.getAttribute('src');
+    if (!/^(data:image\/|https?:\/\/)/i.test(src) || src.includes(EIGENER_SPEICHER)) continue;
+    try {
+      if (!schon[src]) {
+        const blob = await (await fetch(src, { mode: 'cors' })).blob();
+        if (!/^image\/(png|jpeg|gif|webp)$/.test(blob.type)) throw new Error('Format ' + (blob.type || 'unbekannt'));
+        schon[src] = (await bildHochladen(org, blob, 'signatur')).url;
+      }
+      img.setAttribute('src', schon[src]);
+    } catch (x) { fehler.push(src.startsWith('data:') ? 'eingebettetes Bild' : new URL(src).hostname); }
   }
-  return d.body.firstChild.innerHTML;
+  return { html: d.body.firstChild.innerHTML, fehler };
 }
 const sigHtml = () => $('mvSigHtml').hidden ? $('mvSig').innerHTML : $('mvSigHtml').value;
 async function vorlageLaden(org) {
@@ -1259,13 +1270,15 @@ $('formVorlage').addEventListener('submit', async (e) => {
   const org = $('einheit').value, n = (s) => s.trim() || null;
   $('mvStatus').textContent = 'Speichert …';
   try {
-    let sig = htmlSaeubern(await sigBilderAuslagern(org, sigHtml()));
+    const aus = await sigBilderAuslagern(org, sigHtml());
+    let sig = htmlSaeubern(aus.html);
     if (!sig.replace(/<br\s*\/?>|&nbsp;|\s/gi, '')) sig = null;
     const { error } = await sb.from('mailvorlage').upsert({ organisation_id: org, gebiet: pfGebiet(), anrede: n($('mvAnrede').value), text: n($('mvText').value),
       grussformel: n($('mvGruss').value), signatur_html: sig, signatur: null, geaendert_am: new Date().toISOString() }, { onConflict: 'organisation_id,gebiet' });
     if (error) throw new Error(error.message);
     await vorlageLaden(org);
-    $('mvStatus').innerHTML = n($('mvText').value) ? '✓ Gespeichert.' : '<span class="fehler">Gespeichert, aber der Begleittext fehlt noch.</span>';
+    $('mvStatus').innerHTML = (n($('mvText').value) ? '✓ Gespeichert.' : '<span class="fehler">Gespeichert, aber der Begleittext fehlt noch.</span>')
+      + (aus.fehler.length ? ' <span class="fehler">Diese Bilder konnten nicht übernommen werden und erscheinen evtl. nicht: ' + esc([...new Set(aus.fehler)].join(', ')) + '. Bitte über „Logo/Bild einfügen“ hochladen.</span>' : '');
   } catch (x) { $('mvStatus').innerHTML = '<span class="fehler">' + esc(x.message) + '</span>'; }
 });
 $('pfGebiet').addEventListener('change', () => { postfachLaden($('einheit').value); vorlageLaden($('einheit').value); });
