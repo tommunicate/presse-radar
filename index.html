@@ -162,16 +162,41 @@
           <span class="klein" style="margin-top:-4px">Platzhalter aus dem Verteiler: {{Anrede}}, {{Name}}, {{Medium}}. Leer = „{{Anrede}} {{Name}},“ – fehlt beides, steht „Sehr geehrte Damen und Herren,“.</span>
           <label class="klein">Begleittext (Pflicht)<textarea id="mvText" rows="3" placeholder="bitte beachten Sie nachstehende Aussendung der KPÖ … in Ihrer Berichterstattung." style="width:100%"></textarea></label>
           <label class="klein">Grußformel (wenn im Verteiler leer)<input id="mvGruss" placeholder="Mit freundlichen Grüßen" style="width:100%"></label>
-          <div class="klein">Signatur (mit Logo, Links, Formatierung – z. B. aus Thunderbird hineinkopieren)</div>
+          <div class="klein" style="margin-top:6px"><b>Signatur</b> – einheitliches KPÖ-Design. Einfach ausfüllen, die App baut daraus die Signatur.</div>
+          <div id="sfBox" style="display:grid;grid-template-columns:1fr 1fr;gap:6px 10px">
+            <label class="klein">Name<input id="sfName" placeholder="Vorname Nachname" style="width:100%"></label>
+            <label class="klein">Funktion<input id="sfFunktion" placeholder="Pressesprecher KPÖ Penzing" style="width:100%"></label>
+            <label class="klein">Telefon<input id="sfTelefon" placeholder="+43 …" style="width:100%"></label>
+            <label class="klein">Mail<input id="sfMail" placeholder="bezirk@kpoe.at" style="width:100%"></label>
+            <label class="klein" style="grid-column:1/3">Link „<span id="sfLinkText">KPÖ …</span>“ führt zu<input id="sfLinkUrl" placeholder="https://… (z. B. Bezirksseite)" style="width:100%"></label>
+            <label class="klein">Facebook<input id="sfFacebook" placeholder="https://facebook.com/… (leer = kein Icon)" style="width:100%"></label>
+            <label class="klein">Instagram<input id="sfInstagram" placeholder="https://instagram.com/…" style="width:100%"></label>
+            <label class="klein">TikTok<input id="sfTikTok" placeholder="https://tiktok.com/@…" style="width:100%"></label>
+            <label class="klein">Adresse<textarea id="sfAdresse" rows="3" style="width:100%" placeholder="Kommunistische Partei Österreichs&#10;Straße Nr.&#10;PLZ Ort"></textarea></label>
+          </div>
+          <label id="mvEigenZeile" class="klein" hidden><input type="checkbox" id="mvSigEigen"> Eigene HTML-Signatur statt Vorlage verwenden (freigeschaltet)</label>
+          <div id="mvEigenBox" hidden>
           <div id="mvSig" contenteditable="true" style="min-height:110px;border:1px solid var(--ln);border-radius:8px;padding:10px;background:#fff;font-family:Arial,sans-serif;font-size:11pt"></div>
           <textarea id="mvSigHtml" rows="8" style="width:100%;font-family:monospace;font-size:12px" hidden></textarea>
           <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
             <label class="knopf" style="border:1px solid var(--ln);border-radius:8px;padding:5px 10px;cursor:pointer">Logo/Bild einfügen<input id="mvSigBild" type="file" accept="image/*" hidden></label>
             <button type="button" id="mvSigQuelle">HTML-Code bearbeiten</button>
-            <span class="klein">Bilder werden hochgeladen und als Link eingebunden, damit sie in jedem Mailprogramm erscheinen.</span>
+            <span class="klein">Bilder werden hochgeladen und beim Versand in die Mail eingebettet.</span>
           </div>
+          </div>
+          <div class="klein">Vorschau</div>
+          <iframe id="sfVorschau" sandbox="" style="width:100%;height:170px;border:1px solid var(--ln);border-radius:8px;background:#fff"></iframe>
           <div><button class="primar" type="submit">Mailvorlage speichern</button> <span id="mvStatus" class="klein" role="status"></span></div>
         </form>
+      </div>
+      <div class="karte" id="karteSigVorlage" hidden>
+        <h3 style="margin-top:0">Signatur-Vorlage (nur Super-Admin)</h3>
+        <p class="klein" style="margin-top:0">Gilt für alle Einheiten. Platzhalter: {{Name}} {{Funktion}} {{Telefon}} {{TelefonLink}} {{Mail}} {{LinkUrl}} {{Bezirk}} {{Facebook}} {{Instagram}} {{TikTok}} {{Adresse}}. Abschnitte wie {{#Facebook}}…{{/Facebook}} fallen weg, wenn das Feld leer ist.</p>
+        <textarea id="svHtml" rows="10" style="width:100%;font-family:monospace;font-size:12px"></textarea>
+        <div style="display:flex;gap:8px;margin-top:6px;flex-wrap:wrap"><button class="primar" id="svSpeichern">Vorlage speichern</button><button id="svAlle">Alle Signaturen neu erzeugen</button> <span id="svStatus" class="klein" role="status"></span></div>
+        <h4 style="margin:14px 0 4px">Eigene HTML-Signatur freischalten</h4>
+        <p class="klein" style="margin:0 0 6px">Nur für Ausnahmen (z. B. Listen mit eigenem Namen wie „Liste Schuh“).</p>
+        <div id="svFrei" style="columns:2"></div>
       </div>
       <div class="karte">
         <h3 style="margin-top:0">Google Drive</h3>
@@ -1242,17 +1267,88 @@ async function sigBilderAuslagern(org, html) {
   return { html: d.body.firstChild.innerHTML, fehler };
 }
 const sigHtml = () => $('mvSigHtml').hidden ? $('mvSig').innerHTML : $('mvSigHtml').value;
+let sigVorlage = '', sigFrei = new Set(), istSuper = false;
+const SF = ['Name', 'Funktion', 'Telefon', 'Mail', 'LinkUrl', 'Facebook', 'Instagram', 'TikTok', 'Adresse'];
+const STD_ADRESSE = 'Kommunistische Partei Österreichs\nDrechslergasse 42\n1140 Wien';
+function bezirkName(org, gebiet) {
+  if (gebiet) return gebietName[gebiet] || gebiet;
+  const o = einheiten.find((x) => x.id === org);
+  return (o?.name || '').replace(/^KPÖ\s+/, '').replace(/\s*\(.*\)\s*$/, '');
+}
+const urlOk = (u) => { u = String(u || '').trim(); if (!u) return ''; if (!/^https?:\/\//i.test(u)) u = 'https://' + u; return /^https?:\/\/[^\s"<>]+$/i.test(u) ? u : ''; };
+function sigRendern(vorlage, f, bezirk) {
+  const w = {
+    Name: esc(f.Name || ''), Funktion: esc(f.Funktion || ''), Telefon: esc(f.Telefon || ''), TelefonLink: esc(String(f.Telefon || '').replace(/[^\d+]/g, '')),
+    Mail: esc(f.Mail || ''), LinkUrl: esc(urlOk(f.LinkUrl)), Bezirk: esc(bezirk || ''), Facebook: esc(urlOk(f.Facebook)), Instagram: esc(urlOk(f.Instagram)), TikTok: esc(urlOk(f.TikTok)),
+    Adresse: esc(f.Adresse || '').replace(/\n/g, '<br>'),
+  };
+  let h = vorlage.replace(/\{\{#(\w+)\}\}([\s\S]*?)\{\{\/\1\}\}/g, (_, k, innen) => (w[k] ? innen : ''));
+  return h.replace(/\{\{(\w+)\}\}/g, (_, k) => w[k] ?? '');
+}
+const sfLesen = () => Object.fromEntries(SF.map((k) => [k, $('sf' + k).value.trim()]));
+function sfVorschau() {
+  const org = $('einheit').value, eigen = !$('mvEigenZeile').hidden && $('mvSigEigen').checked;
+  $('sfLinkText').textContent = 'KPÖ ' + bezirkName(org, pfGebiet());
+  $('sfBox').style.display = eigen ? 'none' : 'grid'; $('mvEigenBox').hidden = !eigen;
+  const html = eigen ? htmlSaeubern(sigHtml()) : sigRendern(sigVorlage, sfLesen(), bezirkName(org, pfGebiet()));
+  $('sfVorschau').srcdoc = '<!doctype html><meta charset="utf-8"><body style="margin:8px;font-family:Arial,sans-serif">' + html + '</body>';
+}
 async function vorlageLaden(org) {
-  const { data } = await sb.from('mailvorlage').select('*').eq('organisation_id', org).eq('gebiet', pfGebiet()).maybeSingle();
+  const [{ data }, { data: sv }, { data: fr }, { data: sa }, { data: pf }] = await Promise.all([
+    sb.from('mailvorlage').select('*').eq('organisation_id', org).eq('gebiet', pfGebiet()).maybeSingle(),
+    sb.from('signatur_vorlage').select('html').eq('id', 1).maybeSingle(),
+    sb.from('signatur_frei').select('organisation_id'),
+    sb.rpc('ist_super_admin'),
+    sb.from('postfach').select('email,gebiet').eq('organisation_id', org)]);
+  sigVorlage = sv?.html || ''; sigFrei = new Set((fr || []).map((x) => x.organisation_id)); istSuper = !!sa;
   $('mvAnrede').value = data?.anrede || ''; $('mvText').value = data?.text || ''; $('mvGruss').value = data?.grussformel || '';
-  const sig = htmlSaeubern(data?.signatur_html || (data?.signatur ? esc(data.signatur).replace(/\n/g, '<br>') : ''));
+  const f = data?.sig_felder || {};
+  const pfMail = (pf || []).find((x) => x.gebiet === pfGebiet())?.email || (pf || []).find((x) => x.gebiet === '')?.email || '';
+  SF.forEach((k) => { $('sf' + k).value = f[k] ?? (k === 'Adresse' ? STD_ADRESSE : k === 'Mail' ? pfMail : ''); });
+  const frei = sigFrei.has(org) || istSuper;
+  $('mvEigenZeile').hidden = !frei; $('mvSigEigen').checked = frei && !!data?.sig_eigen;
+  const sig = htmlSaeubern(data?.signatur_html || '');
   $('mvSig').innerHTML = sig; $('mvSigHtml').value = sig; $('mvSig').hidden = false; $('mvSigHtml').hidden = true; $('mvSigQuelle').textContent = 'HTML-Code bearbeiten';
   $('mvStatus').innerHTML = data?.text ? '' : '<span class="fehler">Begleittext fehlt noch.</span>';
+  sfVorschau();
+  if (istSuper) superKarte();
   return data;
 }
+async function superKarte() {
+  $('karteSigVorlage').hidden = false;
+  if (!$('svHtml').dataset.geladen) { $('svHtml').value = sigVorlage; $('svHtml').dataset.geladen = '1'; }
+  $('svFrei').innerHTML = einheiten.map((o) => `<label class="klein" style="display:block"><input type="checkbox" data-sigfrei="${o.id}" ${sigFrei.has(o.id) ? 'checked' : ''}> ${esc(o.name)}</label>`).join('');
+}
+$('formVorlage').addEventListener('input', (e) => { if (e.target.id?.startsWith('sf') || e.target.id === 'mvSigHtml') sfVorschau(); });
+$('mvSig').addEventListener('input', sfVorschau);
+$('mvSigEigen').addEventListener('change', sfVorschau);
+$('svSpeichern').addEventListener('click', async () => {
+  const { error } = await sb.from('signatur_vorlage').upsert({ id: 1, html: $('svHtml').value, geaendert_am: new Date().toISOString() });
+  sigVorlage = $('svHtml').value; sfVorschau();
+  $('svStatus').innerHTML = error ? '<span class="fehler">' + esc(error.message) + '</span>' : '✓ Vorlage gespeichert. Mit „Alle Signaturen neu erzeugen“ übernehmen alle Einheiten das neue Design.';
+});
+$('svAlle').addEventListener('click', async () => {
+  if (!confirm('Alle Signaturen, die aus der Vorlage gebaut sind, mit der aktuellen Vorlage neu erzeugen?')) return;
+  const { data } = await sb.from('mailvorlage').select('organisation_id,gebiet,sig_felder,sig_eigen').not('sig_felder', 'is', null);
+  let n = 0;
+  for (const m of data || []) {
+    if (m.sig_eigen) continue;
+    const { error } = await sb.from('mailvorlage').update({ signatur_html: sigRendern(sigVorlage, m.sig_felder, bezirkName(m.organisation_id, m.gebiet)) }).eq('organisation_id', m.organisation_id).eq('gebiet', m.gebiet);
+    if (!error) n++;
+  }
+  $('svStatus').textContent = `✓ ${n} Signaturen neu erzeugt.`;
+});
+$('svFrei').addEventListener('change', async (e) => {
+  const id = e.target.dataset.sigfrei; if (!id) return;
+  const { error } = e.target.checked ? await sb.from('signatur_frei').insert({ organisation_id: id }) : await sb.from('signatur_frei').delete().eq('organisation_id', id);
+  if (error) { $('svStatus').textContent = 'Fehler: ' + error.message; e.target.checked = !e.target.checked; return; }
+  e.target.checked ? sigFrei.add(id) : sigFrei.delete(id);
+  if (id === $('einheit').value) vorlageLaden(id);
+});
 $('mvSigQuelle').addEventListener('click', () => {
   if ($('mvSigHtml').hidden) { $('mvSigHtml').value = $('mvSig').innerHTML; $('mvSigHtml').hidden = false; $('mvSig').hidden = true; $('mvSigQuelle').textContent = 'Vorschau'; }
   else { $('mvSig').innerHTML = htmlSaeubern($('mvSigHtml').value); $('mvSigHtml').hidden = true; $('mvSig').hidden = false; $('mvSigQuelle').textContent = 'HTML-Code bearbeiten'; }
+  sfVorschau();
 });
 $('mvSigBild').addEventListener('change', async (e) => {
   const f = e.target.files[0]; if (!f) return;
@@ -1261,24 +1357,27 @@ $('mvSigBild').addEventListener('change', async (e) => {
     const { url } = await bildHochladen($('einheit').value, f, 'signatur');
     if (!$('mvSigHtml').hidden) $('mvSigQuelle').click();
     $('mvSig').insertAdjacentHTML('beforeend', `<p><img src="${esc(url)}" alt="Logo" style="max-width:200px;height:auto"></p>`);
-    $('mvStatus').textContent = 'Bild eingefügt. Bitte noch speichern.';
+    $('mvStatus').textContent = 'Bild eingefügt. Bitte noch speichern.'; sfVorschau();
   } catch (x) { $('mvStatus').innerHTML = '<span class="fehler">' + esc(x.message) + '</span>'; }
   e.target.value = '';
 });
 $('formVorlage').addEventListener('submit', async (e) => {
   e.preventDefault();
   const org = $('einheit').value, n = (s) => s.trim() || null;
+  const eigen = !$('mvEigenZeile').hidden && $('mvSigEigen').checked;
+  const f = sfLesen();
+  if (!eigen && (!f.Name || !f.Mail)) { $('mvStatus').innerHTML = '<span class="fehler">Bitte bei der Signatur mindestens Name und Mail ausfüllen.</span>'; return; }
   $('mvStatus').textContent = 'Speichert …';
   try {
-    const aus = await sigBilderAuslagern(org, sigHtml());
-    let sig = htmlSaeubern(aus.html);
-    if (!sig.replace(/<br\s*\/?>|&nbsp;|\s/gi, '')) sig = null;
+    let sig, aus = { fehler: [] };
+    if (eigen) { aus = await sigBilderAuslagern(org, sigHtml()); sig = htmlSaeubern(aus.html); if (!sig.replace(/<br\s*\/?>|&nbsp;|\s/gi, '')) sig = null; }
+    else sig = sigRendern(sigVorlage, f, bezirkName(org, pfGebiet()));
     const { error } = await sb.from('mailvorlage').upsert({ organisation_id: org, gebiet: pfGebiet(), anrede: n($('mvAnrede').value), text: n($('mvText').value),
-      grussformel: n($('mvGruss').value), signatur_html: sig, signatur: null, geaendert_am: new Date().toISOString() }, { onConflict: 'organisation_id,gebiet' });
+      grussformel: n($('mvGruss').value), signatur_html: sig, signatur: null, sig_felder: f, sig_eigen: eigen, geaendert_am: new Date().toISOString() }, { onConflict: 'organisation_id,gebiet' });
     if (error) throw new Error(error.message);
     await vorlageLaden(org);
     $('mvStatus').innerHTML = (n($('mvText').value) ? '✓ Gespeichert.' : '<span class="fehler">Gespeichert, aber der Begleittext fehlt noch.</span>')
-      + (aus.fehler.length ? ' <span class="fehler">Diese Bilder konnten nicht übernommen werden und erscheinen evtl. nicht: ' + esc([...new Set(aus.fehler)].join(', ')) + '. Bitte über „Logo/Bild einfügen“ hochladen.</span>' : '');
+      + (aus.fehler.length ? ' <span class="fehler">Diese Bilder konnten nicht übernommen werden: ' + esc([...new Set(aus.fehler)].join(', ')) + '.</span>' : '');
   } catch (x) { $('mvStatus').innerHTML = '<span class="fehler">' + esc(x.message) + '</span>'; }
 });
 $('pfGebiet').addEventListener('change', () => { postfachLaden($('einheit').value); vorlageLaden($('einheit').value); });
