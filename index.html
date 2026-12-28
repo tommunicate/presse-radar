@@ -119,6 +119,16 @@
       <div id="planListe"></div>
     </section>
     <section id="tab-entwuerfe" hidden>
+      <div class="zeile" style="justify-content:flex-end;margin-bottom:8px"><button id="eigenOeffnen">+ Eigene Aussendung einfügen (ohne KI)</button></div>
+      <div id="eigenKarte" class="karte" hidden>
+        <h3 style="margin-top:0">Eigene Aussendung einfügen</h3>
+        <p class="klein" style="margin-top:0">Für fertige Texte, die ihr selbst geschrieben habt. Zählt nicht zum KI-Kontingent. Danach geht alles wie gewohnt: bearbeiten, Freigabe, Fotos, Versand.</p>
+        <label class="klein">Titel (max. 80 Zeichen)<input id="eigTitel" maxlength="120" style="width:100%"></label>
+        <label class="klein">Text (Vorspann, Absätze mit Leerzeile trennen – Formatierung wie gewohnt)<textarea id="eigText" rows="14" style="width:100%"></textarea></label>
+        <div id="eigGebiete" class="klein" style="margin:6px 0"></div>
+        <label class="klein">Zum Redaktionsplan-Eintrag <select id="eigPlan"><option value="">neu anlegen (heute)</option></select></label>
+        <div style="margin-top:8px"><button class="primar" id="eigSpeichern">Einfügen</button> <button id="eigAbbrechen">Abbrechen</button> <span id="eigStatus" class="klein"></span></div>
+      </div>
       <div id="entwurfStatus" class="klein" role="status"></div>
       <div id="entwurf" class="karte" hidden></div>
       <div id="entwurfListe"></div>
@@ -164,6 +174,10 @@
           <label class="klein">Begleittext (Pflicht)<textarea id="mvText" rows="3" placeholder="bitte beachten Sie nachstehende Aussendung der KPÖ … in Ihrer Berichterstattung." style="width:100%"></textarea></label>
           <label class="klein">Grußformel (wenn im Verteiler leer)<input id="mvGruss" placeholder="Mit freundlichen Grüßen" style="width:100%"></label>
           <div class="klein" style="margin-top:6px"><b>Signatur</b> – einheitliches KPÖ-Design. Einfach ausfüllen, die App baut daraus die Signatur.</div>
+          <div class="zeile" style="justify-content:flex-start;gap:8px;flex-wrap:wrap"><select id="sigWahl"></select>
+            <label class="klein"><input type="checkbox" id="sigStandard"> Standard</label>
+            <button type="button" id="sigNeu">+ weitere Signatur</button> <button type="button" id="sigWeg">Diese Signatur löschen</button>
+            <span class="klein">Mehrere Zuständige? Pro Person eine Signatur – beim Versand wählt man aus.</span></div>
           <div id="sfBox" style="display:grid;grid-template-columns:1fr 1fr;gap:6px 10px">
             <label class="klein">Name<input id="sfName" placeholder="Vorname Nachname" style="width:100%"></label>
             <label class="klein">Funktion<input id="sfFunktion" placeholder="Pressesprecher KPÖ Penzing" style="width:100%"></label>
@@ -348,7 +362,7 @@ async function plan(org) {
     <div class="karte">
       <div class="zeile">
       <span><b>${tag ? tagText(tag) : 'Termin offen'}</b> · ${esc(x.titel)}<br><span class="klein">${esc(ART[x.art] || x.art)} · ${esc(STATUS[x.status] || x.status)}${x.automatisch ? ' · Vorschlag zum Termin' : ''}</span>${echoChip(x, tag)}</span>
-      <span style="display:flex;gap:6px;flex-wrap:wrap">${x.aussendung_id ? `<button data-oeffnen="${x.aussendung_id}">Entwurf öffnen</button>` : x.status === 'geplant' ? `<button class="primar" data-schreiben="plan:${x.id}">Aussendung schreiben</button>` : ''}${x.status === 'freigegeben' ? `<button data-versendet="${x.id}">Als versendet markieren</button>` : ''}${x.status === 'versendet' || (planEcho[x.id] || []).length ? `<button data-echo="${x.id}">Medienecho</button>` : ''}${x.automatisch && x.status === 'geplant' ? `<button data-verwerfen="${x.id}">Verwerfen</button>` : ''}</span>
+      <span style="display:flex;gap:6px;flex-wrap:wrap">${x.aussendung_id ? `<button data-oeffnen="${x.aussendung_id}">Entwurf öffnen</button>` : x.status === 'geplant' ? `<button class="primar" data-schreiben="plan:${x.id}">Aussendung schreiben</button><button data-eigen="${x.id}" data-eigen-titel="${esc(x.titel)}">Eigenen Text einfügen</button>` : ''}${x.status === 'freigegeben' ? `<button data-versendet="${x.id}">Als versendet markieren</button>` : ''}${x.status === 'versendet' || (planEcho[x.id] || []).length ? `<button data-echo="${x.id}">Medienecho</button>` : ''}${x.automatisch && x.status === 'geplant' ? `<button data-verwerfen="${x.id}">Verwerfen</button>` : ''}</span>
       </div>
       <div id="echo-${x.id}" hidden></div>
     </div>`).join('');
@@ -426,6 +440,8 @@ $('planListe').addEventListener('change', async (e) => {
 $('planListe').addEventListener('click', async (e) => {
   if (e.target.dataset.verwerfen) {
     await sb.from('plan_eintrag').update({ status: 'verworfen' }).eq('id', e.target.dataset.verwerfen); plan($('einheit').value);
+  } else if (e.target.dataset.eigen) {
+    tabZeigen('entwuerfe'); entwuerfe($('einheit').value); eigenFormular(e.target.dataset.eigen, e.target.dataset.eigenTitel);
   } else if (e.target.dataset.schreiben) {
     schreiben({ plan_id: e.target.dataset.schreiben.slice(5) }, e.target, 'planStatus');
   } else if (e.target.dataset.oeffnen) {
@@ -607,6 +623,32 @@ async function entwuerfe(org) {
     : '<div class="leer">Noch keine Entwürfe. Im Radar oder im Redaktionsplan auf „Aussendung schreiben“ drücken.</div>';
 }
 $('entwurfListe').addEventListener('click', (e) => { if (e.target.dataset.oeffnen) oeffnen(e.target.dataset.oeffnen); });
+async function eigenFormular(planId, titel) {
+  const org = $('einheit').value;
+  const [{ data: og }, { data: pe }] = await Promise.all([
+    sb.from('organisation_gebiet').select('gebiet_code').eq('organisation_id', org),
+    sb.from('plan_eintrag').select('id,datum,titel').eq('organisation_id', org).is('aussendung_id', null).in('status', ['geplant', 'in_arbeit']).order('datum').limit(60)]);
+  $('eigGebiete').innerHTML = (og || []).length > 1 ? 'Fassungen anlegen für: ' + og.map((g) => `<label style="margin-right:10px"><input type="checkbox" data-eig-gebiet="${g.gebiet_code}" checked> ${esc(gebietName[g.gebiet_code] || g.gebiet_code)}</label>`).join('') + ' <span>(gleicher Text, jeweils eigenes Postfach und eigener Verteiler)</span>' : '';
+  $('eigPlan').innerHTML = '<option value="">neu anlegen (heute)</option>' + (pe || []).map((x) => `<option value="${x.id}">${esc(x.datum)} · ${esc(x.titel)}</option>`).join('');
+  if (planId) $('eigPlan').value = planId;
+  $('eigTitel').value = titel || ''; $('eigText').value = ''; $('eigStatus').textContent = '';
+  $('eigenKarte').hidden = false; $('eigTitel').focus();
+}
+$('eigenOeffnen').addEventListener('click', () => eigenFormular());
+$('eigAbbrechen').addEventListener('click', () => { $('eigenKarte').hidden = true; });
+$('eigSpeichern').addEventListener('click', async () => {
+  const titel = $('eigTitel').value.trim(), text = $('eigText').value.replace(/\r/g, '').trim();
+  if (!titel || !text) { $('eigStatus').innerHTML = '<span class="fehler">Bitte Titel und Text einfügen.</span>'; return; }
+  if (titel.length > 80 && !confirm(`Der Titel hat ${titel.length} Zeichen (Hausregel: max. 80). Trotzdem so einfügen?`)) return;
+  const gebiete = [...document.querySelectorAll('[data-eig-gebiet]:checked')].map((c) => c.dataset.eigGebiet);
+  $('eigSpeichern').disabled = true;
+  const { data, error } = await sb.rpc('entwurf_eigen', { p_org: $('einheit').value, p_titel: titel, p_text: text, p_gebiete: gebiete, p_plan: $('eigPlan').value || null });
+  $('eigSpeichern').disabled = false;
+  if (error) { $('eigStatus').innerHTML = '<span class="fehler">' + esc(error.message) + '</span>'; return; }
+  $('eigenKarte').hidden = true;
+  await entwuerfe($('einheit').value); plan($('einheit').value);
+  oeffnen(data.aussendung_id);
+});
 
 let offen = null;   // { a, v, fassungen, zitate, gezeigt }
 async function oeffnen(aussendungId, hinweise) {
@@ -623,9 +665,10 @@ async function oeffnen(aussendungId, hinweise) {
     sb.from('zitat').select('id,text,freigegeben,zitatgeber(vorname,nachname,funktion)').eq('variante_id', v.id),
     sb.from('ki_nutzung').select('id', { count: 'exact', head: true }).eq('variante_id', v.id).eq('art', 'ueberarbeitung'),
   ]);
-  const [{ data: vts }, { data: vss }, { data: pfs }, { data: mvs }, { data: fotos }] = await Promise.all([
+  const [{ data: vts }, { data: vss }, { data: sigs }, { data: pfs }, { data: mvs }, { data: fotos }] = await Promise.all([
     sb.from('verteiler').select('id,name,gebiet_code,kontakt(count)').eq('organisation_id', $('einheit').value).order('name'),
-    sb.from('versand').select('id,zeit,betreff,anzahl,gesendet,fehler,status,verteiler(name)').eq('variante_id', v.id).neq('status', 'test').order('zeit'),
+    sb.from('versand').select('id,zeit,betreff,anzahl,gesendet,fehler,status,einzeln,verteiler(name)').eq('variante_id', v.id).neq('status', 'test').order('zeit'),
+    sb.from('signatur').select('id,gebiet,bezeichnung,standard').eq('organisation_id', $('einheit').value).order('angelegt_am'),
     sb.from('postfach').select('email,gebiet,geprueft_am').eq('organisation_id', $('einheit').value),
     sb.from('mailvorlage').select('gebiet,text').eq('organisation_id', $('einheit').value),
     sb.from('aussendung_foto').select('*').eq('aussendung_id', a.id).order('reihenfolge').order('angelegt_am')]);
@@ -633,7 +676,7 @@ async function oeffnen(aussendungId, hinweise) {
   const pf = (pfs || []).find((x) => gb && x.gebiet === gb) || (pfs || []).find((x) => x.gebiet === '') || null;
   const mvText = ((mvs || []).find((x) => gb && x.gebiet === gb)?.text) || ((mvs || []).find((x) => x.gebiet === '')?.text) || '';
   const { data: links } = await sb.from('freigabe_link').select('token,empfaenger,erstellt_am,entscheidung,kommentar,beantwortet_am,freigabe_kommentar(id,stelle,kommentar,vorschlag,von,erstellt_am,erledigt)').eq('variante_id', v.id).order('erstellt_am');
-  offen = { a, v, vs, gebiete: (og || []).map((g) => g.gebiet_code), fassungen: f.data || [], zitate: z.data || [], frei: Math.max(0, 2 - (n.count || 0)), links: links || [], verteiler: (vts || []).map((x) => ({ ...x, anzahl: x.kontakt?.[0]?.count || 0 })), versaende: vss || [], postfach: pf, vorlageText: mvText, fotos: fotos || [], hinweise: hinweise || (offen && offen.a.id === aussendungId ? offen.hinweise : null) };
+  offen = { a, v, vs, gebiete: (og || []).map((g) => g.gebiet_code), fassungen: f.data || [], zitate: z.data || [], frei: Math.max(0, 2 - (n.count || 0)), links: links || [], verteiler: (vts || []).map((x) => ({ ...x, anzahl: x.kontakt?.[0]?.count || 0 })), versaende: vss || [], postfach: pf, vorlageText: mvText, signaturen: (sigs || []).filter((s) => s.gebiet === gb || (s.gebiet === '' && !(sigs || []).some((x) => gb && x.gebiet === gb))), fotos: fotos || [], hinweise: hinweise || (offen && offen.a.id === aussendungId ? offen.hinweise : null) };
   offen.gezeigt = offen.fassungen.length ? offen.fassungen[offen.fassungen.length - 1].nr : null;
   zeichneEntwurf();
   $('entwurf').scrollIntoView({ behavior: 'smooth' });
@@ -688,13 +731,26 @@ function zeichneEntwurf() {
       ${offen.fotos.length < 3 ? `<label style="border:1px dashed var(--ln);border-radius:8px;width:220px;min-height:120px;display:flex;align-items:center;justify-content:center;cursor:pointer" class="klein">+ Foto hinzufügen<input id="eFoto" type="file" accept="image/jpeg,image/png,image/webp" multiple hidden></label>` : ''}</div>
     <span id="eFotoStatus" class="klein"></span>
     ${istNeueste ? `<h4 style="margin:14px 0 6px">Versenden</h4>
-    ${offen.versaende.map((s) => `<div class="klein" style="margin:2px 0">${s.status === 'versendet' ? '✓' : s.status === 'laeuft' ? '…' : '⚠'} ${zeit(s.zeit)} an „${esc(s.verteiler?.name || '')}“: ${s.gesendet} von ${s.anzahl} verschickt${s.fehler ? `, <span class="fehler">${s.fehler} fehlgeschlagen</span>` : ''}${s.status === 'laeuft' ? ` <button data-versand-weiter="${s.id}">Fortsetzen</button>` : ''}</div>`).join('')}
+    ${offen.versaende.map((s) => `<div class="klein" style="margin:2px 0">${s.status === 'versendet' ? '✓' : s.status === 'laeuft' ? '…' : '⚠'} ${zeit(s.zeit)} an ${s.einzeln ? 'einzelne Adresse(n)' : '„' + esc(s.verteiler?.name || '') + '“'}: ${s.gesendet} von ${s.anzahl} verschickt${s.fehler ? `, <span class="fehler">${s.fehler} fehlgeschlagen</span>` : ''}${s.status === 'laeuft' ? ` <button data-versand-weiter="${s.id}">Fortsetzen</button>` : ''}</div>`).join('')}
     ${!offen.postfach ? '<p class="klein">Zuerst unter Einstellungen → Versand das Postfach der Einheit eintragen.</p>'
       : !offen.verteiler.length ? '<p class="klein">Noch kein Verteiler. Im Tab „Verteiler“ eine CSV-Datei hochladen.</p>'
       : `<div style="display:flex;gap:10px;flex-wrap:wrap;margin:6px 0">${offen.verteiler.map((x) => `<label class="klein" style="border:1px solid var(--ln);border-radius:8px;padding:6px 10px"><input type="checkbox" data-vt-wahl="${x.id}" ${(x.gebiet_code || null) === (v.gebiet_code || null) ? 'checked' : ''}> ${esc(x.name)} (${x.anzahl})</label>`).join('')}</div>
+      ${offen.signaturen.length > 1 ? `<p class="klein" style="margin:4px 0">Signatur: <select id="eSignatur">${offen.signaturen.map((s) => `<option value="${s.id}" ${s.standard ? 'selected' : ''}>${esc(s.bezeichnung)}</option>`).join('')}</select></p>` : ''}
       <p style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0"><button id="eTestmail">Testmail an ${esc(offen.postfach.email)}</button> <button class="primar" id="eSenden">Jetzt versenden</button> <span id="eVersandStatus" class="klein" style="align-self:center"></span></p>
       ${offen.vorlageText ? '' : '<p class="klein fehler" style="margin:0 0 4px">Es fehlt noch der Begleittext für die Mail. Bitte unter Einstellungen → Mailvorlage eintragen.</p>'}
-      <p class="klein" style="margin:0">Aufbau jeder Mail: Anrede, Begleittext (für alle gleich), Aussendung${offen.fotos.length ? ', Foto-Links' : ''}, Grußformel, Signatur${offen.fotos.length ? '; ' + offen.fotos.length + ' Foto(s) im Anhang' : ''}. Verschickt von ${esc(offen.postfach.email)}. Ungespeicherte Änderungen bitte vorher speichern.</p>`}` : ''}
+      <p class="klein" style="margin:0">Aufbau jeder Mail: Anrede, Begleittext (für alle gleich), Aussendung${offen.fotos.length ? ', Foto-Links' : ''}, Grußformel, Signatur${offen.fotos.length ? '; ' + offen.fotos.length + ' Foto(s) im Anhang' : ''}. Verschickt von ${esc(offen.postfach.email)}. Ungespeicherte Änderungen bitte vorher speichern.</p>
+      <details style="margin-top:8px"><summary class="klein"><b>An einzelne Adresse schicken</b> (z. B. nachträglich an eine Redaktion, die nicht im Verteiler ist)</summary>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">
+          <input id="eEinzelMail" placeholder="mail@redaktion.at (mehrere mit Komma)" style="min-width:260px;flex:1">
+          <select id="eEinzelAnrede"><option value="">Sehr geehrte Damen und Herren</option><option value="Sehr geehrte Frau">Sehr geehrte Frau …</option><option value="Sehr geehrter Herr">Sehr geehrter Herr …</option><option value="Liebe">Liebe …</option><option value="Lieber">Lieber …</option></select>
+          <input id="eEinzelName" placeholder="Nachname / Vorname">
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:6px">
+          <label class="klein"><input type="checkbox" id="eEinzelAufnehmen"> auch in den Verteiler aufnehmen:</label>
+          <select id="eEinzelVt">${offen.verteiler.map((x) => `<option value="${x.id}" ${(x.gebiet_code || null) === (v.gebiet_code || null) ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>
+          <button class="primar" id="eEinzelSenden">Jetzt an diese Adresse schicken</button> <span id="eEinzelStatus" class="klein"></span>
+        </div>
+      </details>`}` : ''}
     <h4 style="margin:14px 0 6px">Neu schreiben lassen</h4>
     <div class="zeile"><input id="eWunsch" placeholder="Was soll anders werden? z. B. kürzer, schärfer gegen die Stadtregierung, anderes Zitat" style="flex:1;min-width:260px">
     <button class="primar" id="eNeu">Neu schreiben (${frei > 0 ? 'noch ' + frei + ' frei' : 'zählt als Aussendung'})</button></div>`;
@@ -785,6 +841,27 @@ $('entwurf').addEventListener('click', async (e) => {
     await oeffnen(offen.a.id); $('eStatus').textContent = 'Freigabe-Link erstellt und kopiert. Einfach per Mail oder Messenger schicken.';
     return;
   }
+  if (t.id === 'eEinzelSenden') {
+    const mails = $('eEinzelMail').value.split(/[,;\s]+/).map((x) => x.trim().toLowerCase()).filter(Boolean);
+    const gut = mails.filter((x) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x));
+    if (!gut.length) { $('eEinzelStatus').innerHTML = '<span class="fehler">Bitte eine gültige Mail-Adresse eintragen.</span>'; return; }
+    const anr = $('eEinzelAnrede').value, name = $('eEinzelName').value.trim();
+    const empf = gut.map((email) => anr ? { email, anrede: anr, name } : { email, anrede: 'Sehr geehrte', name: 'Damen und Herren' });
+    if (!confirm(`„${$('eTitel').value}“ jetzt an ${gut.join(', ')} schicken, von ${offen.postfach.email}?`)) return;
+    t.disabled = true; $('eEinzelStatus').textContent = 'Wird verschickt …';
+    try {
+      if ($('eEinzelAufnehmen').checked && $('eEinzelVt').value) {
+        const { error } = await sb.rpc('kontakte_import', { p_verteiler: $('eEinzelVt').value, p_kontakte: empf.map((x) => ({ email: x.email, anrede: x.anrede, name: x.name })) });
+        if (error) throw new Error('Aufnehmen in den Verteiler: ' + error.message);
+      }
+      const r = await versandAufruf({ aktion: 'einzeln', variante_id: offen.v.id, empfaenger: empf, signatur_id: $('eSignatur')?.value || null });
+      const status = r.fehler ? '<span class="fehler">' + r.gesendet + ' verschickt, ' + r.fehler + ' fehlgeschlagen: ' + esc(r.fehlerListe.join('; ')) + '</span>' : '✓ Verschickt an ' + esc(gut.join(', ')) + '.';
+      await oeffnen(offen.a.id);
+      const d = document.querySelector('#entwurf details'); if (d) d.open = true;
+      $('eEinzelStatus').innerHTML = status;
+    } catch (x) { $('eEinzelStatus').innerHTML = '<span class="fehler">' + esc(x.message) + '</span>'; t.disabled = false; }
+    return;
+  }
   if (t.dataset.fotoWeg) {
     e.preventDefault();
     const f = offen.fotos.find((x) => x.id === t.dataset.fotoWeg); if (!f || !confirm('Foto entfernen?')) return;
@@ -795,7 +872,7 @@ $('entwurf').addEventListener('click', async (e) => {
   if (t.id === 'eTestmail') {
     t.disabled = true; $('eVersandStatus').textContent = 'Schickt die Testmail …';
     const wahlT = [...document.querySelectorAll('[data-vt-wahl]:checked')].map((c) => c.dataset.vtWahl);
-    try { const r = await versandAufruf({ aktion: 'test', variante_id: offen.v.id, verteiler_ids: wahlT }); $('eVersandStatus').innerHTML = 'Testmail von ' + esc(r.von) + ' an ' + esc(r.an) + ' verschickt' + (r.fotos ? ' (mit ' + r.fotos + ' Foto-Anhang)' : '') + '. Bitte im Postfach ansehen.' + (r.ohne_text ? ' <span class="fehler">Ohne Begleittext – bitte unter Einstellungen → Mailvorlage eintragen.</span>' : ''); }
+    try { const r = await versandAufruf({ aktion: 'test', variante_id: offen.v.id, verteiler_ids: wahlT, signatur_id: $('eSignatur')?.value || null }); $('eVersandStatus').innerHTML = 'Testmail von ' + esc(r.von) + ' an ' + esc(r.an) + ' verschickt' + (r.fotos ? ' (mit ' + r.fotos + ' Foto-Anhang)' : '') + '. Bitte im Postfach ansehen.' + (r.ohne_text ? ' <span class="fehler">Ohne Begleittext – bitte unter Einstellungen → Mailvorlage eintragen.</span>' : ''); }
     catch (x) { $('eVersandStatus').innerHTML = '<span class="fehler">' + esc(x.message) + '</span>'; }
     t.disabled = false; return;
   }
@@ -807,7 +884,7 @@ $('entwurf').addEventListener('click', async (e) => {
       const namen = offen.verteiler.filter((x) => wahl.includes(x.id)), summe = namen.reduce((s, x) => s + x.anzahl, 0);
       if (!confirm(`„${$('eTitel').value}“ jetzt an ${summe} Kontakte verschicken (${namen.map((x) => x.name).join(', ')}), von ${offen.postfach.email}?\n\nDas lässt sich nicht rückgängig machen.`)) return;
       t.disabled = true; $('eVersandStatus').textContent = 'Bereitet den Versand vor …';
-      try { ids = (await versandAufruf({ aktion: 'starten', variante_id: offen.v.id, verteiler_ids: wahl })).versand_ids; }
+      try { ids = (await versandAufruf({ aktion: 'starten', variante_id: offen.v.id, verteiler_ids: wahl, signatur_id: $('eSignatur')?.value || null })).versand_ids; }
       catch (x) { $('eVersandStatus').innerHTML = '<span class="fehler">' + esc(x.message) + '</span>'; t.disabled = false; return; }
     } else ids = offen.versaende.filter((s) => s.status === 'laeuft').map((s) => s.id);
     try {
@@ -1157,13 +1234,26 @@ $('vtImport').addEventListener('click', async () => {
 });
 async function verteilerZeigen(id) {
   const v = vtDaten.find((x) => x.id === id); if (!v) return;
-  const { data } = await sb.from('kontakt').select('id,email,name,medium,telefon,aktiv').eq('verteiler_id', id).order('medium').order('name').limit(2000);
+  const { data } = await sb.from('kontakt').select('id,email,anrede,name,medium,telefon,aktiv').eq('verteiler_id', id).order('medium').order('name').limit(2000);
   const og = (await sb.from('organisation_gebiet').select('gebiet_code').eq('organisation_id', $('einheit').value)).data || [];
   $('vtDetail').hidden = false;
   $('vtDetail').innerHTML = `<div class="zeile"><h3 style="margin:0">${esc(v.name)}</h3><button data-vt-zu>Schließen</button></div>
     ${og.length > 1 ? `<p class="klein">Gehört zu: <select data-vt-gebiet="${id}"><option value="">allen Fassungen</option>${og.map((g) => `<option value="${g.gebiet_code}" ${v.gebiet_code === g.gebiet_code ? 'selected' : ''}>${esc(gebietName[g.gebiet_code] || g.gebiet_code)}</option>`).join('')}</select> <span class="klein">(wird beim Versand dieser Fassung vorausgewählt)</span></p>` : ''}
-    <form data-vt-neu="${id}" class="zeile" style="justify-content:flex-start;gap:6px;margin:8px 0"><input name="email" type="email" placeholder="E-Mail" required> <input name="name" placeholder="Name"> <input name="medium" placeholder="Medium"> <button type="submit">Kontakt hinzufügen</button></form>
-    <table style="width:100%;border-collapse:collapse;font-size:14px">${(data || []).map((k) => `<tr style="border-top:1px solid var(--ln);${k.aktiv ? '' : 'opacity:.5'}"><td style="padding:5px 4px">${esc(k.email)}</td><td>${esc(k.name || '')}</td><td>${esc(k.medium || '')}</td><td>${esc(k.telefon || '')}</td><td style="text-align:right"><a href="#" class="klein" data-kt-weg="${k.id}">entfernen</a></td></tr>`).join('')}</table>`;
+    <form data-vt-neu="${id}" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:8px 0">
+      <input type="hidden" name="id">
+      <input name="email" type="email" placeholder="E-Mail" required style="min-width:220px">
+      <input name="anrede" placeholder="Anrede (z. B. Sehr geehrte Frau)" list="anredeListe">
+      <datalist id="anredeListe"><option value="Sehr geehrte"><option value="Sehr geehrte Frau"><option value="Sehr geehrter Herr"><option value="Liebe"><option value="Lieber"></datalist>
+      <input name="name" placeholder="Name (z. B. Müller / Damen und Herren)">
+      <input name="telefon" placeholder="Telefonnummer">
+      <input name="medium" placeholder="Medium">
+      <button type="submit" class="primar">Kontakt hinzufügen</button> <button type="button" data-kt-abbrechen hidden>Abbrechen</button>
+    </form>
+    <p class="klein" style="margin:0 0 6px">${(data || []).length} Kontakte. Anrede + Name ergeben die Anrede-Zeile der Mail, z. B. „Sehr geehrte“ + „Damen und Herren“.</p>
+    <div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:14px">
+      <tr style="text-align:left" class="klein"><th style="padding:4px">E-Mail</th><th>Anrede</th><th>Name</th><th>Telefon</th><th>Medium</th><th></th></tr>
+      ${(data || []).map((k) => `<tr style="border-top:1px solid var(--ln);${k.aktiv ? '' : 'opacity:.5'}"><td style="padding:5px 4px">${esc(k.email)}</td><td>${esc(k.anrede || '')}</td><td>${esc(k.name || '')}</td><td style="white-space:nowrap">${k.telefon ? `<a href="tel:${esc(k.telefon.replace(/[^\d+]/g, ''))}">${esc(k.telefon)}</a>` : ''}</td><td>${esc(k.medium || '')}</td><td style="text-align:right;white-space:nowrap"><a href="#" class="klein" data-kt-bearbeiten="${k.id}">bearbeiten</a> · <a href="#" class="klein" data-kt-weg="${k.id}">entfernen</a></td></tr>`).join('')}</table></div>`;
+  $('vtDetail').__kontakte = data || [];
   $('vtDetail').scrollIntoView({ behavior: 'smooth' });
 }
 $('tab-verteiler').addEventListener('click', async (e) => {
@@ -1183,8 +1273,17 @@ $('tab-verteiler').addEventListener('click', async (e) => {
     const csv = ['Mail;Telefonnummer;Anrede;Name;Text;Grußformel;Signatur;Medium', ...(data || []).map((k) => [k.email, k.telefon, k.anrede, k.name, k.text, k.grussformel, k.signatur, k.medium].map(zelle).join(';'))].join('\r\n');
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' }));
     a.download = (v?.name || 'verteiler').replace(/[^\wäöüÄÖÜß -]/g, '') + '.csv'; a.click();
+  } else if (d.ktBearbeiten) {
+    e.preventDefault();
+    const k = $('vtDetail').__kontakte.find((x) => x.id === d.ktBearbeiten), f = $('vtDetail').querySelector('[data-vt-neu]');
+    ['id', 'email', 'anrede', 'name', 'telefon', 'medium'].forEach((n) => { f.elements[n].value = k[n] || ''; });
+    f.querySelector('[type=submit]').textContent = 'Änderung speichern'; f.querySelector('[data-kt-abbrechen]').hidden = false;
+    f.scrollIntoView({ behavior: 'smooth', block: 'center' }); f.elements.email.focus();
+  } else if (d.ktAbbrechen !== undefined) {
+    const vid = $('vtDetail').querySelector('[data-vt-neu]').dataset.vtNeu; verteilerZeigen(vid);
   } else if (d.ktWeg) {
     e.preventDefault();
+    if (!confirm('Kontakt entfernen?')) return;
     await sb.from('kontakt').delete().eq('id', d.ktWeg);
     const vid = $('vtDetail').querySelector('[data-vt-neu]')?.dataset.vtNeu; await verteilerLaden(org); if (vid) verteilerZeigen(vid);
   }
@@ -1197,9 +1296,10 @@ $('tab-verteiler').addEventListener('change', async (e) => {
 $('tab-verteiler').addEventListener('submit', async (e) => {
   const vid = e.target.dataset.vtNeu; if (!vid) return;
   e.preventDefault();
-  const f = new FormData(e.target);
-  const { error } = await sb.rpc('kontakte_import', { p_verteiler: vid, p_kontakte: [{ email: f.get('email'), name: f.get('name'), medium: f.get('medium') }] });
-  $('vtStatus').textContent = error ? 'Fehler: ' + error.message : 'Kontakt hinzugefügt.';
+  const f = Object.fromEntries(new FormData(e.target)), n = (s) => String(s || '').trim() || null;
+  const werte = { email: String(f.email).trim().toLowerCase(), anrede: n(f.anrede), name: n(f.name), telefon: n(f.telefon), medium: n(f.medium) };
+  const { error } = f.id ? await sb.from('kontakt').update(werte).eq('id', f.id) : await sb.rpc('kontakte_import', { p_verteiler: vid, p_kontakte: [werte] });
+  $('vtStatus').textContent = error ? 'Fehler: ' + (error.message.includes('unique') ? 'Diese Mail-Adresse ist schon im Verteiler.' : error.message) : (f.id ? 'Kontakt geändert.' : 'Kontakt hinzugefügt.');
   await verteilerLaden($('einheit').value); verteilerZeigen(vid);
 });
 
@@ -1294,27 +1394,50 @@ function sfVorschau() {
   const html = eigen ? htmlSaeubern(sigHtml()) : sigRendern(sigVorlage, sfLesen(), bezirkName(org, pfGebiet()));
   $('sfVorschau').srcdoc = '<!doctype html><meta charset="utf-8"><body style="margin:8px;font-family:Arial,sans-serif">' + html + '</body>';
 }
-async function vorlageLaden(org) {
-  const [{ data }, { data: sv }, { data: fr }, { data: sa }, { data: pf }] = await Promise.all([
+let sigListe = [], sigAktiv = 'neu';
+function sigFormular(s) {
+  const f = s?.felder || {};
+  SF.forEach((k) => { $('sf' + k).value = f[k] ?? (k === 'Adresse' ? STD_ADRESSE : k === 'Mail' ? (window.__pfMail || '') : ''); });
+  $('sigStandard').checked = s ? !!s.standard : !sigListe.some((x) => x.standard);
+  $('mvSigEigen').checked = !$('mvEigenZeile').hidden && !!s?.eigen;
+  const sig = htmlSaeubern(s?.html || '');
+  $('mvSig').innerHTML = sig; $('mvSigHtml').value = sig; $('mvSig').hidden = false; $('mvSigHtml').hidden = true; $('mvSigQuelle').textContent = 'HTML-Code bearbeiten';
+  $('sigWeg').hidden = !s;
+  sfVorschau();
+}
+function sigAuswahl() {
+  $('sigWahl').innerHTML = sigListe.map((s) => `<option value="${s.id}">${esc(s.bezeichnung)}${s.standard ? ' (Standard)' : ''}</option>`).join('') + (sigAktiv === 'neu' ? '<option value="neu">Neue Signatur</option>' : '');
+  $('sigWahl').value = sigAktiv;
+}
+async function vorlageLaden(org, behalten) {
+  const [{ data }, { data: sv }, { data: fr }, { data: sa }, { data: pf }, { data: sl }] = await Promise.all([
     sb.from('mailvorlage').select('*').eq('organisation_id', org).eq('gebiet', pfGebiet()).maybeSingle(),
     sb.from('signatur_vorlage').select('html').eq('id', 1).maybeSingle(),
     sb.from('signatur_frei').select('organisation_id'),
     sb.rpc('ist_super_admin'),
-    sb.from('postfach').select('email,gebiet').eq('organisation_id', org)]);
+    sb.from('postfach').select('email,gebiet').eq('organisation_id', org),
+    sb.from('signatur').select('*').eq('organisation_id', org).eq('gebiet', pfGebiet()).order('angelegt_am')]);
   sigVorlage = sv?.html || ''; sigFrei = new Set((fr || []).map((x) => x.organisation_id)); istSuper = !!sa;
+  window.__pfMail = (pf || []).find((x) => x.gebiet === pfGebiet())?.email || (pf || []).find((x) => x.gebiet === '')?.email || '';
   $('mvAnrede').value = data?.anrede || ''; $('mvText').value = data?.text || ''; $('mvGruss').value = data?.grussformel || '';
-  const f = data?.sig_felder || {};
-  const pfMail = (pf || []).find((x) => x.gebiet === pfGebiet())?.email || (pf || []).find((x) => x.gebiet === '')?.email || '';
-  SF.forEach((k) => { $('sf' + k).value = f[k] ?? (k === 'Adresse' ? STD_ADRESSE : k === 'Mail' ? pfMail : ''); });
-  const frei = sigFrei.has(org) || istSuper;
-  $('mvEigenZeile').hidden = !frei; $('mvSigEigen').checked = frei && !!data?.sig_eigen;
-  const sig = htmlSaeubern(data?.signatur_html || '');
-  $('mvSig').innerHTML = sig; $('mvSigHtml').value = sig; $('mvSig').hidden = false; $('mvSigHtml').hidden = true; $('mvSigQuelle').textContent = 'HTML-Code bearbeiten';
+  $('mvEigenZeile').hidden = !(sigFrei.has(org) || istSuper);
+  sigListe = sl || [];
+  if (!(behalten && (behalten === 'neu' || sigListe.some((x) => x.id === behalten)))) behalten = sigListe.find((x) => x.standard)?.id || sigListe[0]?.id || 'neu';
+  sigAktiv = behalten; sigAuswahl();
+  sigFormular(sigListe.find((x) => x.id === sigAktiv));
   $('mvStatus').innerHTML = data?.text ? '' : '<span class="fehler">Begleittext fehlt noch.</span>';
-  sfVorschau();
   if (istSuper) superKarte();
   return data;
 }
+$('sigWahl').addEventListener('change', () => { sigAktiv = $('sigWahl').value; sigFormular(sigListe.find((x) => x.id === sigAktiv)); });
+$('sigNeu').addEventListener('click', () => { sigAktiv = 'neu'; sigAuswahl(); sigFormular(null); $('sfName').focus(); });
+$('sigWeg').addEventListener('click', async () => {
+  const s = sigListe.find((x) => x.id === sigAktiv); if (!s || !confirm(`Signatur „${s.bezeichnung}“ löschen?`)) return;
+  const { error } = await sb.from('signatur').delete().eq('id', s.id);
+  if (error) { $('mvStatus').textContent = 'Fehler: ' + error.message; return; }
+  if (s.standard) { const rest = sigListe.filter((x) => x.id !== s.id); if (rest[0]) await sb.from('signatur').update({ standard: true }).eq('id', rest[0].id); }
+  vorlageLaden($('einheit').value);
+});
 async function superKarte() {
   $('karteSigVorlage').hidden = false;
   if (!$('svHtml').dataset.geladen) { $('svHtml').value = sigVorlage; $('svHtml').dataset.geladen = '1'; }
@@ -1330,11 +1453,10 @@ $('svSpeichern').addEventListener('click', async () => {
 });
 $('svAlle').addEventListener('click', async () => {
   if (!confirm('Alle Signaturen, die aus der Vorlage gebaut sind, mit der aktuellen Vorlage neu erzeugen?')) return;
-  const { data } = await sb.from('mailvorlage').select('organisation_id,gebiet,sig_felder,sig_eigen').not('sig_felder', 'is', null);
+  const { data } = await sb.from('signatur').select('id,organisation_id,gebiet,felder,eigen').eq('eigen', false).not('felder', 'is', null);
   let n = 0;
-  for (const m of data || []) {
-    if (m.sig_eigen) continue;
-    const { error } = await sb.from('mailvorlage').update({ signatur_html: sigRendern(sigVorlage, m.sig_felder, bezirkName(m.organisation_id, m.gebiet)) }).eq('organisation_id', m.organisation_id).eq('gebiet', m.gebiet);
+  for (const s of data || []) {
+    const { error } = await sb.from('signatur').update({ html: sigRendern(sigVorlage, s.felder, bezirkName(s.organisation_id, s.gebiet)) }).eq('id', s.id);
     if (!error) n++;
   }
   $('svStatus').textContent = `✓ ${n} Signaturen neu erzeugt.`;
@@ -1364,7 +1486,7 @@ $('mvSigBild').addEventListener('change', async (e) => {
 });
 $('formVorlage').addEventListener('submit', async (e) => {
   e.preventDefault();
-  const org = $('einheit').value, n = (s) => s.trim() || null;
+  const org = $('einheit').value, g = pfGebiet(), n = (s) => s.trim() || null;
   const eigen = !$('mvEigenZeile').hidden && $('mvSigEigen').checked;
   const f = sfLesen();
   if (!eigen && (!f.Name || !f.Mail)) { $('mvStatus').innerHTML = '<span class="fehler">Bitte bei der Signatur mindestens Name und Mail ausfüllen.</span>'; return; }
@@ -1372,11 +1494,17 @@ $('formVorlage').addEventListener('submit', async (e) => {
   try {
     let sig, aus = { fehler: [] };
     if (eigen) { aus = await sigBilderAuslagern(org, sigHtml()); sig = htmlSaeubern(aus.html); if (!sig.replace(/<br\s*\/?>|&nbsp;|\s/gi, '')) sig = null; }
-    else sig = sigRendern(sigVorlage, f, bezirkName(org, pfGebiet()));
-    const { error } = await sb.from('mailvorlage').upsert({ organisation_id: org, gebiet: pfGebiet(), anrede: n($('mvAnrede').value), text: n($('mvText').value),
-      grussformel: n($('mvGruss').value), signatur_html: sig, signatur: null, sig_felder: f, sig_eigen: eigen, geaendert_am: new Date().toISOString() }, { onConflict: 'organisation_id,gebiet' });
+    else sig = sigRendern(sigVorlage, f, bezirkName(org, g));
+    const { error } = await sb.from('mailvorlage').upsert({ organisation_id: org, gebiet: g, anrede: n($('mvAnrede').value), text: n($('mvText').value),
+      grussformel: n($('mvGruss').value), geaendert_am: new Date().toISOString() }, { onConflict: 'organisation_id,gebiet' });
     if (error) throw new Error(error.message);
-    await vorlageLaden(org);
+    const standard = $('sigStandard').checked || !sigListe.some((x) => x.standard && x.id !== sigAktiv);
+    const zeile = { organisation_id: org, gebiet: g, bezeichnung: f.Name || (eigen ? 'Eigene Signatur' : 'Signatur'), felder: f, html: sig, eigen, standard };
+    let id = sigAktiv;
+    if (sigAktiv === 'neu') { const r = await sb.from('signatur').insert(zeile).select('id').single(); if (r.error) throw new Error(r.error.message); id = r.data.id; }
+    else { const r = await sb.from('signatur').update(zeile).eq('id', sigAktiv); if (r.error) throw new Error(r.error.message); }
+    if (standard) await sb.from('signatur').update({ standard: false }).eq('organisation_id', org).eq('gebiet', g).neq('id', id);
+    await vorlageLaden(org, id);
     $('mvStatus').innerHTML = (n($('mvText').value) ? '✓ Gespeichert.' : '<span class="fehler">Gespeichert, aber der Begleittext fehlt noch.</span>')
       + (aus.fehler.length ? ' <span class="fehler">Diese Bilder konnten nicht übernommen werden: ' + esc([...new Set(aus.fehler)].join(', ')) + '.</span>' : '');
   } catch (x) { $('mvStatus').innerHTML = '<span class="fehler">' + esc(x.message) + '</span>'; }
