@@ -233,6 +233,25 @@
         <h3 style="margin-top:0">Zugangsanträge (nur Super-Admin)</h3>
         <div id="antragListe" class="klein"></div>
       </div>
+      <div class="karte" id="karteZugaenge" hidden>
+        <h3 style="margin-top:0">Nutzer·innen & Zugänge (nur Super-Admin)</h3>
+        <p class="klein" style="margin-top:0">Eine Person kann für mehrere Einheiten zuständig sein – hier Einheiten dazugeben, Rollen ändern oder Zugänge entfernen.</p>
+        <div id="zugangListe" class="klein"></div>
+      </div>
+      <div class="karte" id="karteSystemPf" hidden>
+        <h3 style="margin-top:0">System-Postfach (nur Super-Admin)</h3>
+        <p class="klein" style="margin-top:0">Systemmails (neue Zugangsanträge, Freischaltungen) gehen über das Bund-Postfach. Fällt das aus, springt dieses Postfach ein – sonst nie das Postfach einer anderen Einheit.</p>
+        <form id="formSystemPf" style="display:flex;gap:6px;flex-wrap:wrap">
+          <input id="spName" placeholder="Absendername, z. B. KPÖ Presse-Radar">
+          <input id="spMail" type="email" placeholder="tom.kessler@tommunicate.com" required>
+          <input id="spPasswort" type="password" placeholder="Passwort" autocomplete="new-password">
+          <input id="spHost" placeholder="Server (SMTP), z. B. smtp.office365.com" required>
+          <input id="spPort" type="number" value="465" style="width:90px" title="Postausgang (SMTP), meist 465">
+          <input id="spUser" placeholder="Benutzername (wenn anders als Mail)">
+          <button class="primar" type="submit">Speichern und prüfen</button>
+        </form>
+        <div id="spStatus" class="klein" role="status"></div>
+      </div>
       <div class="karte" id="karteSigVorlage" hidden>
         <h3 style="margin-top:0">Signatur-Vorlage (nur Super-Admin)</h3>
         <p class="klein" style="margin-top:0">Gilt für alle Einheiten. Platzhalter: {{Name}} {{Funktion}} {{Telefon}} {{TelefonLink}} {{Mail}} {{LinkUrl}} {{Bezirk}} {{Facebook}} {{Instagram}} {{TikTok}} {{Adresse}}. Abschnitte wie {{#Facebook}}…{{/Facebook}} fallen weg, wenn das Feld leer ist.</p>
@@ -1588,7 +1607,7 @@ async function antraegeLaden() {
   $('antragListe').innerHTML = !(data || []).length ? 'Keine Anträge.' : data.map((a) => `<div style="border-top:1px solid var(--ln);padding:8px 0">
       <b>${esc(a.name || '')}</b> · ${esc(a.email)} · <span class="klein">${zeit(a.erstellt_am)}</span><br>
       Wunsch: ${esc(a.wunsch_einheit || '–')}${a.funktion ? ' · ' + esc(a.funktion) : ''}${a.begruendung ? '<br><i>' + esc(a.begruendung) + '</i>' : ''}<br>
-      ${a.status === 'offen' ? `<select data-ag-org="${a.id}">${opts(a.wunsch_org)}</select> <select data-ag-rolle="${a.id}"><option value="admin">Admin</option><option value="redaktion" selected>Redaktion</option><option value="lesen">nur Lesen</option></select>
+      ${a.status === 'offen' ? `<select data-ag-org="${a.id}" multiple size="5" title="Mehrere Einheiten mit Strg/Cmd auswählen" style="min-width:280px;vertical-align:top">${opts(a.wunsch_org)}</select> <select data-ag-rolle="${a.id}"><option value="admin">Admin</option><option value="redaktion" selected>Redaktion</option><option value="lesen">nur Lesen</option></select>
         <button class="primar" data-ag-ja="${a.id}">Freischalten</button> <button data-ag-nein="${a.id}">Ablehnen</button>`
         : a.status === 'freigeschaltet' ? `✓ freigeschaltet: ${esc(einheiten.find((o) => o.id === a.organisation_id)?.name || '')} (${ROL[a.rolle] || a.rolle || ''})` : '✗ abgelehnt'}</div>`).join('');
 }
@@ -1596,19 +1615,77 @@ $('antragHinweis').addEventListener('click', (e) => { e.preventDefault(); tabZei
 $('antragListe').addEventListener('click', async (e) => {
   const id = e.target.dataset.agJa || e.target.dataset.agNein; if (!id) return;
   const ja = !!e.target.dataset.agJa;
-  const org = document.querySelector(`[data-ag-org="${id}"]`).value, rolle = document.querySelector(`[data-ag-rolle="${id}"]`).value;
-  const name = einheiten.find((o) => o.id === org)?.name;
-  if (!confirm(ja ? `Freischalten für „${name}“ als ${rolle}? Die Person bekommt eine Mail.` : 'Antrag ablehnen? Die Person bekommt eine Mail.')) return;
+  const orgs = [...document.querySelector(`[data-ag-org="${id}"]`).selectedOptions].map((o) => o.value), rolle = document.querySelector(`[data-ag-rolle="${id}"]`).value;
+  if (ja && !orgs.length) { alert('Bitte mindestens eine Einheit auswählen.'); return; }
+  const namen = orgs.map((o) => einheiten.find((x) => x.id === o)?.name).join(', ');
+  if (!confirm(ja ? `Freischalten für ${namen} als ${rolle}? Die Person bekommt eine Mail.` : 'Antrag ablehnen? Die Person bekommt eine Mail.')) return;
   e.target.disabled = true;
-  const { error } = await sb.rpc('antrag_entscheiden', { p_antrag: id, p_annehmen: ja, p_org: ja ? org : null, p_rolle: rolle });
+  const { error } = await sb.rpc('antrag_entscheiden', { p_antrag: id, p_annehmen: ja, p_org: ja ? orgs[0] : null, p_rolle: rolle });
   if (error) { alert(error.message); e.target.disabled = false; return; }
+  if (ja && orgs.length > 1) {
+    const uid = (await sb.from('zugang_antrag').select('user_id').eq('id', id).single()).data?.user_id;
+    for (const o of orgs.slice(1)) await sb.rpc('zugang_setzen', { p_user: uid, p_org: o, p_rolle: rolle });
+  }
   const r = await sb.functions.invoke('antrag', { body: { aktion: 'entschieden', antrag: id } });
   if (r.error) alert('Entschieden, aber die Mail an die Person ging nicht raus. Bitte selbst Bescheid geben.');
-  antraegeLaden();
+  antraegeLaden(); zugaengeLaden();
+});
+const ROLLEN = [['admin', 'Admin'], ['redaktion', 'Redaktion'], ['lesen', 'nur Lesen']];
+async function zugaengeLaden() {
+  const { data, error } = await sb.rpc('zugang_liste');
+  $('karteZugaenge').hidden = false;
+  if (error) { $('zugangListe').textContent = error.message; return; }
+  const leute = {};
+  for (const z of data || []) (leute[z.user_id] ||= { email: z.email, name: z.name, letzte: z.letzte_anmeldung, z: [] }).z.push(z);
+  const orgOpts = einheiten.map((o) => `<option value="${o.id}">${o.ebene === 'organisation' ? '— ' : o.ebene === 'land' ? '· ' : ''}${esc(o.name)}</option>`).join('');
+  const rolOpts = (sel) => ROLLEN.map(([v, n]) => `<option value="${v}" ${v === sel ? 'selected' : ''}>${n}</option>`).join('');
+  $('zugangListe').innerHTML = Object.entries(leute).map(([uid, p]) => `<div style="border-top:1px solid var(--ln);padding:8px 0">
+      <b>${esc(p.name || p.email)}</b>${p.name ? ' · ' + esc(p.email) : ''} <span class="klein">· zuletzt angemeldet ${p.letzte ? zeit(p.letzte) : 'nie'}</span>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin:4px 0">${p.z.filter((z) => z.organisation_id).map((z) => `<span class="chip hg" style="display:inline-flex;gap:4px;align-items:center">${esc(z.einheit)} <select data-zg-rolle="${uid}|${z.organisation_id}" style="font-size:12px;padding:1px">${rolOpts(z.rolle)}</select> <a href="#" data-zg-weg="${uid}|${z.organisation_id}" title="Zugang entfernen">✕</a></span>`).join('') || '<span class="klein">keine Einheit</span>'}</div>
+      <select data-zg-org="${uid}">${orgOpts}</select> <select data-zg-neurolle="${uid}">${rolOpts('redaktion')}</select> <button data-zg-dazu="${uid}">+ Einheit dazugeben</button>
+    </div>`).join('') || 'Keine Nutzer·innen.';
+}
+$('zugangListe').addEventListener('click', async (e) => {
+  const d = e.target.dataset;
+  if (d.zgDazu) {
+    const org = document.querySelector(`[data-zg-org="${d.zgDazu}"]`).value, rolle = document.querySelector(`[data-zg-neurolle="${d.zgDazu}"]`).value;
+    const { error } = await sb.rpc('zugang_setzen', { p_user: d.zgDazu, p_org: org, p_rolle: rolle });
+    if (error) alert(error.message); zugaengeLaden();
+  } else if (d.zgWeg) {
+    e.preventDefault();
+    const [u, o] = d.zgWeg.split('|');
+    if (!confirm(`Zugang zu „${einheiten.find((x) => x.id === o)?.name}“ entfernen?`)) return;
+    const { error } = await sb.rpc('zugang_entfernen', { p_user: u, p_org: o });
+    if (error) alert(error.message); zugaengeLaden();
+  }
+});
+$('zugangListe').addEventListener('change', async (e) => {
+  const v = e.target.dataset.zgRolle; if (!v) return;
+  const [u, o] = v.split('|');
+  const { error } = await sb.rpc('zugang_setzen', { p_user: u, p_org: o, p_rolle: e.target.value });
+  if (error) alert(error.message); zugaengeLaden();
+});
+const BUND_ID = '00000000-0000-0000-0000-00000000000b';
+async function systemPfLaden() {
+  $('karteSystemPf').hidden = false;
+  const { data: p } = await sb.from('postfach').select('*').eq('organisation_id', BUND_ID).eq('gebiet', 'system').maybeSingle();
+  if (p) { $('spName').value = p.absender_name || ''; $('spMail').value = p.email || ''; $('spHost').value = p.host || ''; $('spPort').value = p.port || 465; $('spUser').value = p.benutzer || ''; }
+  $('spPasswort').placeholder = p ? 'Passwort (leer lassen = unverändert)' : 'Passwort';
+  $('spStatus').innerHTML = !p ? 'Noch kein System-Postfach.' : p.letzter_fehler ? '<span class="fehler">Anmeldung fehlgeschlagen: ' + esc(p.letzter_fehler) + '</span>' : p.geprueft_am ? '✓ Anmeldung klappt (geprüft ' + zeit(p.geprueft_am) + ').' : 'Gespeichert, noch nicht geprüft.';
+}
+$('formSystemPf').addEventListener('submit', async (e) => {
+  e.preventDefault(); $('spStatus').textContent = 'Speichert und meldet sich testweise an …';
+  try {
+    const r = await versandAufruf({ org: BUND_ID, aktion: 'postfach', gebiet: 'system', absender_name: $('spName').value || 'KPÖ Presse-Radar', email: $('spMail').value,
+      passwort: $('spPasswort').value || undefined, host: $('spHost').value, port: Number($('spPort').value) || 465, benutzer: $('spUser').value });
+    $('spPasswort').value = '';
+    if (!r.ok) { $('spStatus').innerHTML = '<span class="fehler">Gespeichert, aber die Anmeldung klappt nicht: ' + esc(r.fehler || '') + '</span>'; return; }
+    systemPfLaden();
+  } catch (x) { $('spStatus').innerHTML = '<span class="fehler">' + esc(x.message) + '</span>'; }
 });
 async function superKarte() {
   $('karteSigVorlage').hidden = false;
-  antraegeLaden();
+  antraegeLaden(); zugaengeLaden(); systemPfLaden();
   if (!$('svHtml').dataset.geladen) { $('svHtml').value = sigVorlage; $('svHtml').dataset.geladen = '1'; }
   $('svFrei').innerHTML = einheiten.map((o) => `<label class="klein" style="display:block"><input type="checkbox" data-sigfrei="${o.id}" ${sigFrei.has(o.id) ? 'checked' : ''}> ${esc(o.name)}</label>`).join('');
 }
