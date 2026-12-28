@@ -1588,7 +1588,7 @@ async function antraegeLaden() {
   $('antragListe').innerHTML = !(data || []).length ? 'Keine Anträge.' : data.map((a) => `<div style="border-top:1px solid var(--ln);padding:8px 0">
       <b>${esc(a.name || '')}</b> · ${esc(a.email)} · <span class="klein">${zeit(a.erstellt_am)}</span><br>
       Wunsch: ${esc(a.wunsch_einheit || '–')}${a.funktion ? ' · ' + esc(a.funktion) : ''}${a.begruendung ? '<br><i>' + esc(a.begruendung) + '</i>' : ''}<br>
-      ${a.status === 'offen' ? `<select data-ag-org="${a.id}">${opts(a.wunsch_org)}</select> <select data-ag-rolle="${a.id}"><option value="redaktion">Redaktion</option><option value="admin">Admin</option><option value="lesen">nur Lesen</option></select>
+      ${a.status === 'offen' ? `<select data-ag-org="${a.id}">${opts(a.wunsch_org)}</select> <select data-ag-rolle="${a.id}"><option value="admin">Admin</option><option value="redaktion" selected>Redaktion</option><option value="lesen">nur Lesen</option></select>
         <button class="primar" data-ag-ja="${a.id}">Freischalten</button> <button data-ag-nein="${a.id}">Ablehnen</button>`
         : a.status === 'freigeschaltet' ? `✓ freigeschaltet: ${esc(einheiten.find((o) => o.id === a.organisation_id)?.name || '')} (${ROL[a.rolle] || a.rolle || ''})` : '✗ abgelehnt'}</div>`).join('');
 }
