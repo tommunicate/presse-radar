@@ -296,6 +296,7 @@ async function start() {
   const gemerkt = (() => { try { return localStorage.getItem('einheit'); } catch { return null; } })();
   if (gemerkt && einheiten.some((o) => o.id === gemerkt)) $('einheit').value = gemerkt;
   laden();
+  try { const tab = sessionStorage.getItem('tab'); if (tab) { sessionStorage.removeItem('tab'); tabZeigen(tab); } } catch {}
 }
 
 async function laden() {
@@ -565,7 +566,18 @@ $('loginForm').addEventListener('submit', async (e) => {
   $('pw').value = ''; start();
 });
 $('abmelden').addEventListener('click', async () => { await sb.auth.signOut(); start(); });
-$('einheit').addEventListener('change', laden);
+// Ebene wechseln: Seite sauber neu laden (alle Listen, Einstellungen und offenen Formulare gehören dann zur neuen Einheit), aktiven Tab behalten
+$('einheit').addEventListener('change', () => {
+  const offenerText = !$('entwurf').hidden && $('eText') && offen && $('eText').value !== (offen.v?.text || '');
+  if (offenerText && !confirm('Im offenen Entwurf gibt es ungespeicherte Änderungen. Trotzdem die Ebene wechseln?')) {
+    $('einheit').value = (() => { try { return localStorage.getItem('einheit'); } catch { return $('einheit').value; } })(); return;
+  }
+  try {
+    localStorage.setItem('einheit', $('einheit').value);
+    sessionStorage.setItem('tab', document.querySelector('nav button.aktiv')?.dataset.tab || 'radar');
+  } catch {}
+  location.reload();
+});
 document.querySelectorAll('nav button').forEach((b) => b.addEventListener('click', () => {
   document.querySelectorAll('nav button').forEach((x) => x.classList.toggle('aktiv', x === b));
   tabZeigen(b.dataset.tab);
