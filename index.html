@@ -229,6 +229,15 @@
           <div><button class="primar" type="submit">Mailvorlage speichern</button> <span id="mvStatus" class="klein" role="status"></span></div>
         </form>
       </div>
+      <div class="karte" id="karteStruktur" hidden>
+        <h3 style="margin-top:0">Bezirke & GOs</h3>
+        <p class="klein" style="margin-top:0">Bezirke dieses Landes. Mehrere anhaken und zu einer GO zusammenlegen – oder einen Bezirk wieder aus einer GO herauslösen. Bezirke mit Inhalten (Aussendungen, Verteiler, Personen …) können nur Ziel einer Zusammenlegung sein.</p>
+        <div class="zeile" style="justify-content:flex-start;gap:6px;flex-wrap:wrap;margin-bottom:8px">
+          <input id="stName" placeholder="Name der GO, z. B. KPÖ Mariahilf & Neubau (GO 6/7)" style="min-width:320px">
+          <button class="primar" id="stZusammen">Angehakte zu GO zusammenlegen</button> <span id="stStatus" class="klein" role="status"></span>
+        </div>
+        <div id="stListe" class="klein"></div>
+      </div>
       <div class="karte" id="karteAntraege" hidden>
         <h3 style="margin-top:0">Zugangsanträge (nur Super-Admin)</h3>
         <div id="antragListe" class="klein"></div>
@@ -1782,7 +1791,55 @@ $('formVorlage').addEventListener('submit', async (e) => {
   } catch (x) { $('mvStatus').innerHTML = '<span class="fehler">' + esc(x.message) + '</span>'; }
 });
 $('pfGebiet').addEventListener('change', () => { postfachLaden($('einheit').value); vorlageLaden($('einheit').value); });
+// ---------- Bezirke & GOs (Land-Ebene; Super-Admin oder Admin des Landes)
+let stDaten = [];
+async function strukturLaden(org) {
+  const o = einheiten.find((x) => x.id === org);
+  if (o?.ebene !== 'land') { $('karteStruktur').hidden = true; return; }
+  const { data, error } = await sb.rpc('land_struktur', { p_land: org });
+  if (error) { $('karteStruktur').hidden = true; return; }
+  stDaten = data || []; $('karteStruktur').hidden = false;
+  $('stListe').innerHTML = `<table style="width:100%;border-collapse:collapse"><tr class="klein" style="text-align:left"><th></th><th>Einheit</th><th>Bezirke</th><th>Personen</th><th>Inhalte</th><th></th></tr>` +
+    stDaten.map((e) => `<tr style="border-top:1px solid var(--ln)">
+      <td style="padding:4px"><input type="checkbox" data-st-wahl="${e.id}"></td>
+      <td>${esc(e.name)}</td>
+      <td>${e.gebiete.map((g, i) => `<span class="chip hg">${esc(e.gebiet_namen[i])}${e.gebiete.length > 1 ? ` <a href="#" data-st-trennen="${e.id}|${g}" title="Bezirk herauslösen">↗</a>` : ''}</span>`).join(' ')}</td>
+      <td>${e.personen || '–'}</td><td>${e.inhalte ? '✓' : '–'}</td>
+      <td style="text-align:right"><a href="#" data-st-name="${e.id}">umbenennen</a></td></tr>`).join('') + '</table>';
+}
+$('stZusammen').addEventListener('click', async () => {
+  const ids = [...document.querySelectorAll('[data-st-wahl]:checked')].map((c) => c.dataset.stWahl);
+  if (ids.length < 2) { $('stStatus').textContent = 'Bitte mindestens zwei Einheiten anhaken.'; return; }
+  const gewaehlt = stDaten.filter((e) => ids.includes(e.id));
+  const mitInhalt = gewaehlt.filter((e) => e.inhalte || e.personen);
+  if (mitInhalt.length > 1) { $('stStatus').innerHTML = '<span class="fehler">Mehr als eine der Einheiten hat schon Inhalte oder Personen – zusammenlegen geht nur, wenn höchstens eine davon Inhalte hat.</span>'; return; }
+  const ziel = (mitInhalt[0] || gewaehlt[0]);
+  const name = $('stName').value.trim() || 'KPÖ ' + gewaehlt.flatMap((e) => e.gebiet_namen).join(' & ');
+  if (!confirm(`„${gewaehlt.map((e) => e.name).join('“, „')}“ zu „${name}“ zusammenlegen?`)) return;
+  const { error } = await sb.rpc('go_bilden', { p_ziel: ziel.id, p_dazu: ids, p_name: name });
+  $('stStatus').innerHTML = error ? '<span class="fehler">' + esc(error.message) + '</span>' : '✓ Zusammengelegt. Die Ebenen-Auswahl oben aktualisiert sich beim nächsten Laden.';
+  if (!error) { $('stName').value = ''; strukturLaden($('einheit').value); }
+});
+$('stListe').addEventListener('click', async (e) => {
+  const d = e.target.dataset;
+  if (d.stTrennen) {
+    e.preventDefault();
+    const [org, g] = d.stTrennen.split('|');
+    if (!confirm(`${gebietName[g] || g} aus der GO herauslösen? Der Bezirk bekommt eine eigene, leere Einheit; Aussendungen, Verteiler usw. bleiben bei der GO.`)) return;
+    const { error } = await sb.rpc('go_trennen', { p_org: org, p_gebiet: g });
+    $('stStatus').innerHTML = error ? '<span class="fehler">' + esc(error.message) + '</span>' : '✓ Herausgelöst.';
+    strukturLaden($('einheit').value);
+  } else if (d.stName) {
+    e.preventDefault();
+    const alt = stDaten.find((x) => x.id === d.stName)?.name || '';
+    const neu = prompt('Neuer Name der Einheit:', alt); if (!neu || neu === alt) return;
+    const { error } = await sb.rpc('einheit_umbenennen', { p_org: d.stName, p_name: neu });
+    $('stStatus').innerHTML = error ? '<span class="fehler">' + esc(error.message) + '</span>' : '✓ Umbenannt.';
+    strukturLaden($('einheit').value);
+  }
+});
 async function einstellungen(org) {
+  strukturLaden(org);
   const ogV = (await sb.from('organisation_gebiet').select('gebiet_code').eq('organisation_id', org)).data || [];
   $('pfGebietZeile').hidden = ogV.length < 2;
   if (ogV.length > 1) { const alt = $('pfGebiet').value; $('pfGebiet').innerHTML = ogV.map((g) => `<option value="${g.gebiet_code}">${esc(gebietName[g.gebiet_code] || g.gebiet_code)}</option>`).join('') + '<option value="">gemeinsam (Ersatz, wenn beim Bezirk nichts steht)</option>';
