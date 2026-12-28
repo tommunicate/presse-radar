@@ -637,9 +637,9 @@ $('loginForm').addEventListener('submit', async (e) => {
   e.preventDefault(); $('loginFehler').textContent = '';
   const { error } = await sb.auth.signInWithPassword({ email: $('mail').value.trim(), password: $('pw').value });
   if (error) { $('loginFehler').textContent = error.message === 'Invalid login credentials' ? 'E-Mail oder Passwort stimmt nicht.' : error.message; return; }
-  $('pw').value = ''; start();
+  $('pw').value = ''; location.reload();
 });
-$('abmelden').addEventListener('click', async () => { await sb.auth.signOut(); start(); });
+$('abmelden').addEventListener('click', async () => { await sb.auth.signOut(); location.reload(); });
 // ---------- Zugang beantragen / Passwort vergessen
 const loginAnsicht = (f) => ['loginForm', 'antragForm', 'neuPwForm'].forEach((x) => { $(x).hidden = x !== f; });
 $('zuAntrag').addEventListener('click', async (e) => {
@@ -1586,6 +1586,7 @@ async function vorlageLaden(org, behalten) {
   sigFormular(sigListe.find((x) => x.id === sigAktiv));
   $('mvStatus').innerHTML = data?.text ? '' : '<span class="fehler">Begleittext fehlt noch.</span>';
   if (istSuper) superKarte();
+  else ['karteSigVorlage', 'karteAntraege', 'karteZugaenge', 'karteSystemPf', 'antragHinweis'].forEach((id) => { $(id).hidden = true; });
   return data;
 }
 $('sigWahl').addEventListener('change', () => { sigAktiv = $('sigWahl').value; sigFormular(sigListe.find((x) => x.id === sigAktiv)); });
