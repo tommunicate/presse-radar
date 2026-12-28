@@ -440,11 +440,11 @@ async function plan(org) {
   const versendet = zeilen.filter((z) => z.typ === 'plan' && z.x.status === 'versendet').sort((a, b) => (b.tag?.getTime() || 0) - (a.tag?.getTime() || 0));
   const kopf = (txt, n, extra = '') => `<h3 style="margin:18px 0 8px;font-size:15px">${txt} <span class="klein">(${n})</span>${extra}</h3>`;
   const offenEcho = versendet.filter((z) => (planEcho[z.x.id] || []).some((m) => m.status === 'vorschlag')).length;
-  $('planListe').innerHTML =
-    kopf('Heute & demnächst', kommend.length) + (kommend.length ? kommend.map(zeile).join('') : '<div class="leer">Nichts geplant. Oben einen Termin eintragen oder im Radar eine Aussendung schreiben.</div>')
+  const versendetBlock = versendet.length ? `<details id="planVersendet" ${planVersendetOffen || versendet.some((z) => z.x.id === offenesEcho) ? 'open' : ''} style="margin:0 0 10px;border:1px solid var(--ln);border-radius:10px;padding:8px 12px;background:#fff"><summary style="cursor:pointer"><b>Versendet</b> <span class="klein">(${versendet.length}, letzte 3 Wochen, neueste zuerst – Medienecho prüfen)</span>${offenEcho ? ` <span class="chip" style="background:#fff3cd;color:#7a5b00">${offenEcho} mit Medienecho-Vorschlägen</span>` : ''}</summary>${versendet.map(zeile).join('')}</details>` : '';
+  $('planListe').innerHTML = versendetBlock
+    + kopf('Heute & demnächst', kommend.length) + (kommend.length ? kommend.map(zeile).join('') : '<div class="leer">Nichts geplant. Oben einen Termin eintragen oder im Radar eine Aussendung schreiben.</div>')
     + (liegen.length ? kopf('Liegen geblieben', liegen.length, ' <span class="klein">– Datum vorbei, noch nicht versendet</span>') + liegen.map(zeile).join('') : '')
-    + (ohne.length ? kopf('Ohne Datum', ohne.length) + ohne.map(zeile).join('') : '')
-    + (versendet.length ? `<details id="planVersendet" ${planVersendetOffen || versendet.some((z) => z.x.id === offenesEcho) ? 'open' : ''} style="margin-top:18px"><summary style="cursor:pointer"><b>Versendet</b> <span class="klein">(${versendet.length}, letzte 3 Wochen, neueste zuerst)</span>${offenEcho ? ` <span class="chip" style="background:#fff3cd;color:#7a5b00">${offenEcho} mit Medienecho-Vorschlägen</span>` : ''}</summary>${versendet.map(zeile).join('')}</details>` : '');
+    + (ohne.length ? kopf('Ohne Datum', ohne.length) + ohne.map(zeile).join('') : '');
   $('planVersendet')?.addEventListener('toggle', (ev) => { planVersendetOffen = ev.target.open; });
   if (offenesEcho && $('echo-' + offenesEcho)) echoZeigen(offenesEcho);
 }
