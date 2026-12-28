@@ -739,18 +739,19 @@ function zeichneEntwurf() {
       <p style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0"><button id="eTestmail">Testmail an ${esc(offen.postfach.email)}</button> <button class="primar" id="eSenden">Jetzt versenden</button> <span id="eVersandStatus" class="klein" style="align-self:center"></span></p>
       ${offen.vorlageText ? '' : '<p class="klein fehler" style="margin:0 0 4px">Es fehlt noch der Begleittext für die Mail. Bitte unter Einstellungen → Mailvorlage eintragen.</p>'}
       <p class="klein" style="margin:0">Aufbau jeder Mail: Anrede, Begleittext (für alle gleich), Aussendung${offen.fotos.length ? ', Foto-Links' : ''}, Grußformel, Signatur${offen.fotos.length ? '; ' + offen.fotos.length + ' Foto(s) im Anhang' : ''}. Verschickt von ${esc(offen.postfach.email)}. Ungespeicherte Änderungen bitte vorher speichern.</p>
-      <details style="margin-top:8px"><summary class="klein"><b>An einzelne Adresse schicken</b> (z. B. nachträglich an eine Redaktion, die nicht im Verteiler ist)</summary>
+`}
+    ${offen.postfach ? `<details style="margin-top:8px"><summary class="klein"><b>An einzelne Adresse schicken</b> (z. B. nachträglich an eine Redaktion, die nicht im Verteiler ist)</summary>
         <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">
           <input id="eEinzelMail" placeholder="mail@redaktion.at (mehrere mit Komma)" style="min-width:260px;flex:1">
           <select id="eEinzelAnrede"><option value="">Sehr geehrte Damen und Herren</option><option value="Sehr geehrte Frau">Sehr geehrte Frau …</option><option value="Sehr geehrter Herr">Sehr geehrter Herr …</option><option value="Liebe">Liebe …</option><option value="Lieber">Lieber …</option></select>
           <input id="eEinzelName" placeholder="Nachname / Vorname">
         </div>
         <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:6px">
-          <label class="klein"><input type="checkbox" id="eEinzelAufnehmen"> auch in den Verteiler aufnehmen:</label>
-          <select id="eEinzelVt">${offen.verteiler.map((x) => `<option value="${x.id}" ${(x.gebiet_code || null) === (v.gebiet_code || null) ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>
+          ${offen.verteiler.length ? `<label class="klein"><input type="checkbox" id="eEinzelAufnehmen"> auch in den Verteiler aufnehmen:</label>
+          <select id="eEinzelVt">${offen.verteiler.map((x) => `<option value="${x.id}" ${(x.gebiet_code || null) === (v.gebiet_code || null) ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>` : ''}
           <button class="primar" id="eEinzelSenden">Jetzt an diese Adresse schicken</button> <span id="eEinzelStatus" class="klein"></span>
         </div>
-      </details>`}` : ''}
+      </details>` : ''}` : ''}
     <h4 style="margin:14px 0 6px">Neu schreiben lassen</h4>
     <div class="zeile"><input id="eWunsch" placeholder="Was soll anders werden? z. B. kürzer, schärfer gegen die Stadtregierung, anderes Zitat" style="flex:1;min-width:260px">
     <button class="primar" id="eNeu">Neu schreiben (${frei > 0 ? 'noch ' + frei + ' frei' : 'zählt als Aussendung'})</button></div>`;
@@ -850,7 +851,7 @@ $('entwurf').addEventListener('click', async (e) => {
     if (!confirm(`„${$('eTitel').value}“ jetzt an ${gut.join(', ')} schicken, von ${offen.postfach.email}?`)) return;
     t.disabled = true; $('eEinzelStatus').textContent = 'Wird verschickt …';
     try {
-      if ($('eEinzelAufnehmen').checked && $('eEinzelVt').value) {
+      if ($('eEinzelAufnehmen')?.checked && $('eEinzelVt')?.value) {
         const { error } = await sb.rpc('kontakte_import', { p_verteiler: $('eEinzelVt').value, p_kontakte: empf.map((x) => ({ email: x.email, anrede: x.anrede, name: x.name })) });
         if (error) throw new Error('Aufnehmen in den Verteiler: ' + error.message);
       }
