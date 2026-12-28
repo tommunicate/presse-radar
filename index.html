@@ -1469,6 +1469,7 @@ async function postfachLaden(org) {
   const { data: p } = await sb.from('postfach').select('*').eq('organisation_id', org).eq('gebiet', g).maybeSingle();
   $('pfName').value = p?.absender_name || ''; $('pfMail').value = p?.email || ''; $('pfHost').value = p?.host || 'mail.kpoe.at';
   $('pfPort').value = p?.port || 465; $('pfUser').value = p?.benutzer || ''; $('pfPasswort').value = '';
+  pfHostVonHand = !!p;
   $('pfPasswort').placeholder = p ? 'Passwort (leer lassen = unverändert)' : 'Passwort des Postfachs';
   $('pfPasswort').required = !p;
   $('pfStatus').innerHTML = !p ? (g ? 'Für diesen Bezirk ist noch kein Postfach eingerichtet.' : 'Noch kein Postfach eingerichtet.') : p.letzter_fehler ? '<span class="fehler">Anmeldung fehlgeschlagen: ' + esc(p.letzter_fehler) + '</span>'
@@ -1479,6 +1480,30 @@ async function versandAufruf(body) {
   if (error) { let text = error.message; try { text = (await error.context.json()).fehler; } catch {} throw new Error(text); }
   return data;
 }
+// Postausgangsserver anhand der Mail-Adresse vorschlagen (nur Postausgang mit Port 465 funktioniert)
+const SMTP_BEKANNT = {
+  'kpoe.at': ['mail.kpoe.at', 465], 'kpoe-steiermark.at': ['mail.kpoe-steiermark.at', 465], 'kpoe-graz.at': ['mail.kpoe-graz.at', 465],
+  'kpoe-salzburg.at': ['w014038b.kasserver.com', 465], 'kpoe-tirol.at': ['smtp.easyname.com', 465], 'kpoe-vorarlberg.at': ['smtp.easyname.com', 465],
+  'gmail.com': ['smtp.gmail.com', 465], 'googlemail.com': ['smtp.gmail.com', 465],
+};
+const SMTP_GEHT_NICHT = /^(outlook|hotmail|live|msn)\.|tommunicate\.com$/i;
+let pfHostVonHand = false;
+$('pfHost').addEventListener('input', () => { pfHostVonHand = true; });
+$('pfMail').addEventListener('change', () => {
+  const dom = ($('pfMail').value.split('@')[1] || '').trim().toLowerCase(); if (!dom) return;
+  let hinweis = '';
+  if (SMTP_BEKANNT[dom]) {
+    if (!pfHostVonHand) { $('pfHost').value = SMTP_BEKANNT[dom][0]; $('pfPort').value = SMTP_BEKANNT[dom][1]; }
+    hinweis = `Server für @${dom}: ${SMTP_BEKANNT[dom][0]}, Port ${SMTP_BEKANNT[dom][1]}` + (/gmail/.test(dom) ? ' – bei Gmail ein App-Passwort verwenden (Google-Konto → Sicherheit → App-Passwörter).' : '.');
+  } else if (SMTP_GEHT_NICHT.test(dom)) {
+    hinweis = '<span class="fehler">Dieser Anbieter (Microsoft) verschickt nur über Port 587 – der ist für die App gesperrt. Bitte eine KPÖ-Adresse verwenden.</span>';
+  } else {
+    if (!pfHostVonHand) { $('pfHost').value = 'mail.' + dom; $('pfPort').value = 465; }
+    hinweis = `Server-Vorschlag: mail.${dom}, Port 465 – bitte unter „Servereinstellungen“ prüfen (steht im Mailprogramm beim Postausgang/SMTP).`;
+  }
+  $('pfStatus').innerHTML = hinweis;
+  if (!SMTP_BEKANNT[dom] && $('pfHost').closest('details')) $('pfHost').closest('details').open = true;
+});
 $('formPostfach').addEventListener('submit', async (e) => {
   e.preventDefault();
   $('pfStatus').textContent = 'Speichert und meldet sich testweise beim Postfach an …';
