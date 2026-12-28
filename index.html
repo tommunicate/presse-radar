@@ -1686,7 +1686,7 @@ $('formSystemPf').addEventListener('submit', async (e) => {
 });
 async function superKarte() {
   $('karteSigVorlage').hidden = false;
-  antraegeLaden(); zugaengeLaden(); systemPfLaden();
+  antraegeLaden(); zugaengeLaden();   // System-Postfach (Ersatz) bewusst nicht genutzt – Systemmails nur über das Bund-Postfach
   if (!$('svHtml').dataset.geladen) { $('svHtml').value = sigVorlage; $('svHtml').dataset.geladen = '1'; }
   $('svFrei').innerHTML = einheiten.map((o) => `<label class="klein" style="display:block"><input type="checkbox" data-sigfrei="${o.id}" ${sigFrei.has(o.id) ? 'checked' : ''}> ${esc(o.name)}</label>`).join('');
 }
