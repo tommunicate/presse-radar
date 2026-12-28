@@ -51,14 +51,34 @@
     <label>Passwort<input id="pw" type="password" autocomplete="current-password" required></label>
     <button class="primar" type="submit">Anmelden</button>
     <div id="loginFehler" class="fehler klein" role="alert"></div>
+    <p class="klein" style="margin:10px 0 0"><a href="#" id="pwVergessen">Passwort vergessen?</a> · <a href="#" id="zuAntrag">Noch kein Zugang? Zugang beantragen</a></p>
+  </form>
+  <form id="antragForm" hidden>
+    <p class="klein" style="margin-top:0">Zugang für KPÖ-Pressearbeit (Bezirk, Gemeinde, Land, Bund). Nach dem Bestätigen deiner Mail-Adresse wird dein Antrag geprüft und freigeschaltet.</p>
+    <label>Name<input id="arName" required maxlength="120" autocomplete="name"></label>
+    <label>E-Mail<input id="arMail" type="email" required autocomplete="email"></label>
+    <label>Passwort (mind. 10 Zeichen)<input id="arPw" type="password" minlength="10" required autocomplete="new-password"></label>
+    <label>Für welche Einheit?<select id="arOrg"><option value="">– bitte wählen –</option></select></label>
+    <label id="arOrgFreiZeile" hidden>Einheit (falls nicht in der Liste)<input id="arOrgFrei" maxlength="200" placeholder="z. B. KPÖ Amstetten"></label>
+    <label>Funktion<input id="arFunktion" maxlength="200" placeholder="z. B. Pressesprecher·in, Bezirkssprecher·in"></label>
+    <label>Nachricht (optional)<textarea id="arText" rows="3" maxlength="1500"></textarea></label>
+    <button class="primar" type="submit">Zugang beantragen</button> <a href="#" class="klein" data-zurueck-login>zurück zur Anmeldung</a>
+    <div id="arStatus" class="klein" role="status"></div>
+  </form>
+  <form id="neuPwForm" hidden>
+    <p class="klein" style="margin-top:0">Neues Passwort festlegen.</p>
+    <label>Neues Passwort (mind. 10 Zeichen)<input id="neuPw" type="password" minlength="10" required autocomplete="new-password"></label>
+    <button class="primar" type="submit">Passwort speichern</button>
+    <div id="neuPwStatus" class="klein" role="status"></div>
   </form>
 </div>
 
 <div id="app" hidden>
   <header>
-    <b>KPÖ Presse-Radar</b>
+    <a href="./" id="logoStart" title="Zur Startseite" style="color:inherit;text-decoration:none"><b>KPÖ Presse-Radar</b></a>
     <select id="einheit" aria-label="Einheit"></select>
     <span id="kontingent" class="klein"></span>
+    <a href="#" id="antragHinweis" class="chip" style="background:#fff3cd;color:#7a5b00;text-decoration:none" hidden></a>
     <span style="flex:1"></span>
     <span id="wer" class="klein"></span>
     <button id="abmelden">Abmelden</button>
@@ -74,7 +94,7 @@
     <section id="tab-radar">
       <div class="hinweis zeile">
         <span class="klein">Läufe werktags 7:00 und 14:00, am Wochenende 9:00. Angezeigt: die letzten 3 Tage für diese Einheit.</span>
-        <span><button id="radarJetzt" class="primar">Radar jetzt</button></span>
+        <span style="display:flex;gap:10px;align-items:center"><label class="klein"><input type="checkbox" id="radarHg"> auch Hintergrund</label><button id="radarJetzt" class="primar">Radar jetzt</button></span>
       </div>
       <div id="radarStatus" class="klein" role="status"></div>
       <div id="radarListe"></div>
@@ -209,6 +229,10 @@
           <div><button class="primar" type="submit">Mailvorlage speichern</button> <span id="mvStatus" class="klein" role="status"></span></div>
         </form>
       </div>
+      <div class="karte" id="karteAntraege" hidden>
+        <h3 style="margin-top:0">Zugangsanträge (nur Super-Admin)</h3>
+        <div id="antragListe" class="klein"></div>
+      </div>
       <div class="karte" id="karteSigVorlage" hidden>
         <h3 style="margin-top:0">Signatur-Vorlage (nur Super-Admin)</h3>
         <p class="klein" style="margin-top:0">Gilt für alle Einheiten. Platzhalter: {{Name}} {{Funktion}} {{Telefon}} {{TelefonLink}} {{Mail}} {{LinkUrl}} {{Bezirk}} {{Facebook}} {{Instagram}} {{TikTok}} {{Adresse}}. Abschnitte wie {{#Facebook}}…{{/Facebook}} fallen weg, wenn das Feld leer ist.</p>
@@ -283,6 +307,7 @@ let einheiten = [], gebietName = {};
 
 async function start() {
   const { data: { session } } = await sb.auth.getSession();
+  if (session && /type=recovery/.test(location.hash)) { $('login').hidden = false; $('app').hidden = true; loginAnsicht('neuPwForm'); history.replaceState(null, '', location.pathname); return; }
   $('login').hidden = !!session; $('app').hidden = !session;
   if (!session) return;
   $('wer').textContent = session.user.email;
@@ -291,7 +316,13 @@ async function start() {
   if (error) { $('radarStatus').textContent = 'Fehler beim Laden der Einheiten: ' + error.message; return; }
   const rang = { bund:0, land:1, organisation:2 };
   einheiten = (orgs || []).sort((a, b) => rang[a.ebene] - rang[b.ebene] || a.name.localeCompare(b.name));
-  if (!einheiten.length) { $('radarStatus').textContent = 'Für dieses Konto ist noch keine Einheit freigeschaltet.'; return; }
+  if (!einheiten.length) {
+    const { data: an } = await sb.from('zugang_antrag').select('status,erstellt_am').maybeSingle();
+    $('radarStatus').innerHTML = an?.status === 'offen' ? '<b>Dein Antrag wird geprüft.</b> Du bekommst eine Mail, sobald dein Zugang freigeschaltet ist.'
+      : an?.status === 'abgelehnt' ? 'Dein Antrag wurde nicht freigeschaltet. Bei Fragen bitte bei der Pressearbeit melden.'
+      : 'Für dieses Konto ist noch keine Einheit freigeschaltet.';
+    return;
+  }
   $('einheit').innerHTML = einheiten.map((o) => `<option value="${o.id}">${o.ebene === 'organisation' ? '— ' : o.ebene === 'land' ? '· ' : ''}${esc(o.name)}</option>`).join('');
   const gemerkt = (() => { try { return localStorage.getItem('einheit'); } catch { return null; } })();
   if (gemerkt && einheiten.some((o) => o.id === gemerkt)) $('einheit').value = gemerkt;
@@ -320,8 +351,17 @@ async function radar(org) {
   $('radarListe').innerHTML = '<div class="leer">Lädt …</div>';
   const { data, error } = await sb.rpc('radar_fuer', { p_org: org, p_tage: 3 });
   if (error) { $('radarListe').innerHTML = `<div class="karte fehler">${esc(error.message)}</div>`; return; }
-  if (!data.length) { $('radarListe').innerHTML = '<div class="leer">Noch keine Meldungen für diese Einheit. Der nächste Lauf füllt die Liste.</div>'; return; }
-  $('radarListe').innerHTML = data.map((m) => `
+  let hg = false; try { hg = localStorage.getItem('radarHg') === '1'; } catch {}
+  $('radarHg').checked = hg;
+  const liste = data.filter((m) => hg || m.relevant === 'ja');
+  if (!liste.length) { $('radarListe').innerHTML = `<div class="leer">${data.length ? 'Keine relevanten Meldungen in den letzten 3 Tagen. „auch Hintergrund“ zeigt ' + data.length + ' weitere.' : 'Noch keine Meldungen für diese Einheit. Der nächste Lauf füllt die Liste.'}</div>`; return; }
+  const tagVon = (m) => { const d = new Date(m.datum || m.eingang); d.setHours(0, 0, 0, 0); return d; };
+  const heute0 = new Date(); heute0.setHours(0, 0, 0, 0);
+  const tagName = (d) => { const diff = Math.round((heute0 - d) / 864e5); return diff <= 0 ? 'Heute' : diff === 1 ? 'Gestern' : d.toLocaleDateString('de-AT', { weekday: 'long', day: '2-digit', month: '2-digit' }); };
+  let letzter = '';
+  $('radarListe').innerHTML = liste.map((m) => {
+    const tn = tagName(tagVon(m)), kopf = tn !== letzter ? `<h3 style="margin:16px 0 6px;font-size:15px">${tn}</h3>` : ''; letzter = tn;
+    return kopf + `
     <article class="karte">
       <div class="zeile">
         <div style="flex:1;min-width:260px">
@@ -333,8 +373,9 @@ async function radar(org) {
         </div>
         <div><button class="primar" data-schreiben="${m.id}">Aussendung schreiben</button></div>
       </div>
-    </article>`).join('');
+    </article>`; }).join('');
 }
+$('radarHg').addEventListener('change', () => { try { localStorage.setItem('radarHg', $('radarHg').checked ? '1' : '0'); } catch {} radar($('einheit').value); });
 
 const ART = { aktuell:'Aktuell', aussendung:'Aussendung', pressetermin:'Pressetermin', einladung:'Einladung', nachbericht:'Nachbericht', kampagne:'Kampagne', reportage:'Reportage', meinbezirk:'meinBezirk' };
 const STATUS = { geplant:'geplant', in_arbeit:'in Arbeit', in_freigabe:'in Freigabe', freigegeben:'freigegeben', versendet:'versendet', archiv:'Archiv', verworfen:'verworfen' };
@@ -359,7 +400,7 @@ async function plan(org) {
     ...t.data.map((x) => ({ typ:'termin', tag: new Date(x.beginn), x }))
   ].sort((a, b) => (a.tag ? a.tag.getTime() : -1) - (b.tag ? b.tag.getTime() : -1));
   if (!zeilen.length) { $('planListe').innerHTML = '<div class="leer">Noch nichts im Plan. Termine eintragen, hochladen oder einen Kalender verbinden.</div>'; return; }
-  $('planListe').innerHTML = zeilen.map(({ typ, tag, x }) => typ === 'termin' ? `
+  const zeile = ({ typ, tag, x }) => typ === 'termin' ? `
     <div class="karte zeile" style="border-left:4px solid ${x.presserelevant ? 'var(--rot)' : 'var(--ln)'}">
       <span><b>${tagText(tag)}${x.ganztags ? '' : ' · ' + tag.toLocaleTimeString('de-AT', { hour:'2-digit', minute:'2-digit' })}</b> · ${esc(x.titel)}${x.ort ? ` <span class="klein">· ${esc(x.ort)}</span>` : ''}
         <br><span class="klein">${esc(TART[x.art])}${x.quelle === 'ics' ? ' · aus dem Kalender' : ''}</span></span>
@@ -371,11 +412,25 @@ async function plan(org) {
       <span style="display:flex;gap:6px;flex-wrap:wrap">${x.aussendung_id ? `<button data-oeffnen="${x.aussendung_id}">Entwurf öffnen</button>` : x.status === 'geplant' ? `<button class="primar" data-schreiben="plan:${x.id}">Aussendung schreiben</button><button data-eigen="${x.id}" data-eigen-titel="${esc(x.titel)}">Eigenen Text einfügen</button>` : ''}${x.status === 'freigegeben' ? `<button data-versendet="${x.id}">Als versendet markieren</button>` : ''}${x.status === 'versendet' || (planEcho[x.id] || []).length ? `<button data-echo="${x.id}">Medienecho</button>` : ''}${x.automatisch && x.status === 'geplant' ? `<button data-verwerfen="${x.id}">Verwerfen</button>` : ''}</span>
       </div>
       <div id="echo-${x.id}" hidden></div>
-    </div>`).join('');
+    </div>`;
+  // Gruppen: Heute & kommend zuerst, dann Liegengebliebenes, ohne Datum, Versendetes eingeklappt
+  const hT = heute.getTime();
+  const kommend = zeilen.filter((z) => z.tag && z.tag.getTime() >= hT && !(z.typ === 'plan' && z.x.status === 'versendet'));
+  const liegen = zeilen.filter((z) => z.typ === 'plan' && z.tag && z.tag.getTime() < hT && z.x.status !== 'versendet');
+  const ohne = zeilen.filter((z) => z.typ === 'plan' && !z.tag && z.x.status !== 'versendet');
+  const versendet = zeilen.filter((z) => z.typ === 'plan' && z.x.status === 'versendet').sort((a, b) => (b.tag?.getTime() || 0) - (a.tag?.getTime() || 0));
+  const kopf = (txt, n, extra = '') => `<h3 style="margin:18px 0 8px;font-size:15px">${txt} <span class="klein">(${n})</span>${extra}</h3>`;
+  const offenEcho = versendet.filter((z) => (planEcho[z.x.id] || []).some((m) => m.status === 'vorschlag')).length;
+  $('planListe').innerHTML =
+    kopf('Heute & demnächst', kommend.length) + (kommend.length ? kommend.map(zeile).join('') : '<div class="leer">Nichts geplant. Oben einen Termin eintragen oder im Radar eine Aussendung schreiben.</div>')
+    + (liegen.length ? kopf('Liegen geblieben', liegen.length, ' <span class="klein">– Datum vorbei, noch nicht versendet</span>') + liegen.map(zeile).join('') : '')
+    + (ohne.length ? kopf('Ohne Datum', ohne.length) + ohne.map(zeile).join('') : '')
+    + (versendet.length ? `<details id="planVersendet" ${planVersendetOffen || versendet.some((z) => z.x.id === offenesEcho) ? 'open' : ''} style="margin-top:18px"><summary style="cursor:pointer"><b>Versendet</b> <span class="klein">(${versendet.length}, letzte 3 Wochen, neueste zuerst)</span>${offenEcho ? ` <span class="chip" style="background:#fff3cd;color:#7a5b00">${offenEcho} mit Medienecho-Vorschlägen</span>` : ''}</summary>${versendet.map(zeile).join('')}</details>` : '');
+  $('planVersendet')?.addEventListener('toggle', (ev) => { planVersendetOffen = ev.target.open; });
   if (offenesEcho && $('echo-' + offenesEcho)) echoZeigen(offenesEcho);
 }
 
-let planEcho = {}, offenesEcho = null, planZeilen = {};
+let planEcho = {}, offenesEcho = null, planZeilen = {}, planVersendetOffen = false;
 function echoStand(x, tag) {
   const funde = (planEcho[x.id] || []).filter((m) => m.status === 'bestaetigt');
   if (funde.length) return { s: 'ja', n: funde.length };
@@ -566,7 +621,54 @@ $('loginForm').addEventListener('submit', async (e) => {
   $('pw').value = ''; start();
 });
 $('abmelden').addEventListener('click', async () => { await sb.auth.signOut(); start(); });
+// ---------- Zugang beantragen / Passwort vergessen
+const loginAnsicht = (f) => ['loginForm', 'antragForm', 'neuPwForm'].forEach((x) => { $(x).hidden = x !== f; });
+$('zuAntrag').addEventListener('click', async (e) => {
+  e.preventDefault(); loginAnsicht('antragForm');
+  if ($('arOrg').options.length < 2) {
+    const { data } = await sb.rpc('einheiten_liste');
+    $('arOrg').innerHTML = '<option value="">– bitte wählen –</option>' + (data || []).map((o) => `<option value="${o.id}">${esc(o.name)}</option>`).join('') + '<option value="frei">andere / nicht in der Liste …</option>';
+  }
+  $('arMail').value = $('mail').value; $('arName').focus();
+});
+$('arOrg').addEventListener('change', () => { $('arOrgFreiZeile').hidden = $('arOrg').value !== 'frei'; });
+document.querySelectorAll('[data-zurueck-login]').forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); loginAnsicht('loginForm'); }));
+$('antragForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const org = $('arOrg').value, email = $('arMail').value.trim().toLowerCase();
+  if (!org || (org === 'frei' && !$('arOrgFrei').value.trim())) { $('arStatus').innerHTML = '<span class="fehler">Bitte die Einheit angeben.</span>'; return; }
+  $('arStatus').textContent = 'Wird gesendet …';
+  const { error } = await sb.auth.signUp({ email, password: $('arPw').value, options: { emailRedirectTo: location.origin + location.pathname, data: {
+    antrag: 'true', name: $('arName').value.trim(), wunsch_org: org === 'frei' ? '' : org,
+    wunsch_einheit: org === 'frei' ? $('arOrgFrei').value.trim() : $('arOrg').selectedOptions[0].textContent, funktion: $('arFunktion').value.trim(), begruendung: $('arText').value.trim() } } });
+  $('arPw').value = '';
+  if (error) {
+    $('arStatus').innerHTML = '<span class="fehler">' + esc(/not allowed|disabled/i.test(error.message) ? 'Registrierung ist gerade nicht freigeschaltet. Bitte bei der Pressearbeit melden.' : /already/i.test(error.message) ? 'Für diese Mail-Adresse gibt es schon ein Konto. Bitte anmelden oder „Passwort vergessen?“ nutzen.' : error.message) + '</span>';
+    return;
+  }
+  sb.functions.invoke('antrag', { body: { aktion: 'melden', email } }).catch(() => {});
+  $('antragForm').reset();
+  $('arStatus').innerHTML = '<b>Danke!</b> Bitte bestätige jetzt deine Mail-Adresse über den Link in der Mail (auch im Spam-Ordner schauen). Danach wird dein Antrag geprüft – du bekommst eine Mail, sobald du freigeschaltet bist.';
+});
+$('pwVergessen').addEventListener('click', async (e) => {
+  e.preventDefault();
+  const email = $('mail').value.trim();
+  if (!email) { $('loginFehler').textContent = 'Bitte oben zuerst die Mail-Adresse eintragen.'; $('mail').focus(); return; }
+  const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname });
+  $('loginFehler').textContent = error ? error.message : 'Falls es ein Konto gibt, kommt gleich eine Mail mit einem Link zum Zurücksetzen.';
+});
+$('neuPwForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const { error } = await sb.auth.updateUser({ password: $('neuPw').value }); $('neuPw').value = '';
+  if (error) { $('neuPwStatus').innerHTML = '<span class="fehler">' + esc(error.message) + '</span>'; return; }
+  $('neuPwStatus').textContent = 'Gespeichert.'; loginAnsicht('loginForm'); start();
+});
 // Ebene wechseln: Seite sauber neu laden (alle Listen, Einstellungen und offenen Formulare gehören dann zur neuen Einheit), aktiven Tab behalten
+$('logoStart').addEventListener('click', (e) => {
+  e.preventDefault();
+  $('entwurf').hidden = true; $('vtDetail').hidden = true; if ($('eigenKarte')) $('eigenKarte').hidden = true;
+  tabZeigen('radar'); window.scrollTo({ top: 0, behavior: 'smooth' }); radar($('einheit').value);
+});
 $('einheit').addEventListener('change', () => {
   const offenerText = !$('entwurf').hidden && $('eText') && offen && $('eText').value !== (offen.v?.text || '');
   if (offenerText && !confirm('Im offenen Entwurf gibt es ungespeicherte Änderungen. Trotzdem die Ebene wechseln?')) {
@@ -1476,8 +1578,37 @@ $('sigWeg').addEventListener('click', async () => {
   if (s.standard) { const rest = sigListe.filter((x) => x.id !== s.id); if (rest[0]) await sb.from('signatur').update({ standard: true }).eq('id', rest[0].id); }
   vorlageLaden($('einheit').value);
 });
+async function antraegeLaden() {
+  const { data } = await sb.from('zugang_antrag').select('*').order('erstellt_am', { ascending: false }).limit(50);
+  const offeneA = (data || []).filter((a) => a.status === 'offen');
+  $('antragHinweis').hidden = !offeneA.length; $('antragHinweis').textContent = offeneA.length + (offeneA.length === 1 ? ' Zugangsantrag' : ' Zugangsanträge');
+  $('karteAntraege').hidden = false;
+  const ROL = { admin: 'Admin', redaktion: 'Redaktion', lesen: 'nur Lesen' };
+  const opts = (sel) => einheiten.map((o) => `<option value="${o.id}" ${o.id === sel ? 'selected' : ''}>${o.ebene === 'organisation' ? '— ' : o.ebene === 'land' ? '· ' : ''}${esc(o.name)}</option>`).join('');
+  $('antragListe').innerHTML = !(data || []).length ? 'Keine Anträge.' : data.map((a) => `<div style="border-top:1px solid var(--ln);padding:8px 0">
+      <b>${esc(a.name || '')}</b> · ${esc(a.email)} · <span class="klein">${zeit(a.erstellt_am)}</span><br>
+      Wunsch: ${esc(a.wunsch_einheit || '–')}${a.funktion ? ' · ' + esc(a.funktion) : ''}${a.begruendung ? '<br><i>' + esc(a.begruendung) + '</i>' : ''}<br>
+      ${a.status === 'offen' ? `<select data-ag-org="${a.id}">${opts(a.wunsch_org)}</select> <select data-ag-rolle="${a.id}"><option value="redaktion">Redaktion</option><option value="admin">Admin</option><option value="lesen">nur Lesen</option></select>
+        <button class="primar" data-ag-ja="${a.id}">Freischalten</button> <button data-ag-nein="${a.id}">Ablehnen</button>`
+        : a.status === 'freigeschaltet' ? `✓ freigeschaltet: ${esc(einheiten.find((o) => o.id === a.organisation_id)?.name || '')} (${ROL[a.rolle] || a.rolle || ''})` : '✗ abgelehnt'}</div>`).join('');
+}
+$('antragHinweis').addEventListener('click', (e) => { e.preventDefault(); tabZeigen('einstellungen'); $('karteAntraege').scrollIntoView({ behavior: 'smooth' }); });
+$('antragListe').addEventListener('click', async (e) => {
+  const id = e.target.dataset.agJa || e.target.dataset.agNein; if (!id) return;
+  const ja = !!e.target.dataset.agJa;
+  const org = document.querySelector(`[data-ag-org="${id}"]`).value, rolle = document.querySelector(`[data-ag-rolle="${id}"]`).value;
+  const name = einheiten.find((o) => o.id === org)?.name;
+  if (!confirm(ja ? `Freischalten für „${name}“ als ${rolle}? Die Person bekommt eine Mail.` : 'Antrag ablehnen? Die Person bekommt eine Mail.')) return;
+  e.target.disabled = true;
+  const { error } = await sb.rpc('antrag_entscheiden', { p_antrag: id, p_annehmen: ja, p_org: ja ? org : null, p_rolle: rolle });
+  if (error) { alert(error.message); e.target.disabled = false; return; }
+  const r = await sb.functions.invoke('antrag', { body: { aktion: 'entschieden', antrag: id } });
+  if (r.error) alert('Entschieden, aber die Mail an die Person ging nicht raus. Bitte selbst Bescheid geben.');
+  antraegeLaden();
+});
 async function superKarte() {
   $('karteSigVorlage').hidden = false;
+  antraegeLaden();
   if (!$('svHtml').dataset.geladen) { $('svHtml').value = sigVorlage; $('svHtml').dataset.geladen = '1'; }
   $('svFrei').innerHTML = einheiten.map((o) => `<label class="klein" style="display:block"><input type="checkbox" data-sigfrei="${o.id}" ${sigFrei.has(o.id) ? 'checked' : ''}> ${esc(o.name)}</label>`).join('');
 }
@@ -1613,7 +1744,10 @@ $('zgListe').addEventListener('click', async (e) => {
   $('zgStatus').textContent = error ? 'Fehler: ' + error.message : 'Entfernt (bisherige Zitate bleiben erhalten).';
   einstellungen($('einheit').value);
 });
-sb.auth.onAuthStateChange((ev) => { if (ev === 'SIGNED_OUT') start(); });
+sb.auth.onAuthStateChange((ev) => {
+  if (ev === 'SIGNED_OUT') start();
+  if (ev === 'PASSWORD_RECOVERY') { $('app').hidden = true; $('login').hidden = false; loginAnsicht('neuPwForm'); }
+});
 start();
 </script>
 </body>
