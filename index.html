@@ -149,7 +149,7 @@
           <input id="pfMail" type="email" placeholder="E-Mail, z. B. penzing@kpoe.at" required style="min-width:220px">
           <input id="pfPasswort" type="password" placeholder="Passwort des Postfachs" autocomplete="new-password" style="min-width:200px">
           <details style="width:100%"><summary class="klein">Servereinstellungen</summary>
-            <div class="zeile" style="justify-content:flex-start;gap:8px;margin-top:6px"><input id="pfHost" value="mail.kpoe.at" placeholder="Server"> <input id="pfPort" type="number" value="465" style="width:90px"> <input id="pfUser" placeholder="Benutzername (wenn anders als E-Mail)"></div>
+            <div class="zeile" style="justify-content:flex-start;gap:8px;margin-top:6px"><input id="pfHost" value="mail.kpoe.at" placeholder="Server"> <input id="pfPort" type="number" value="465" style="width:90px" title="Postausgang (SMTP) – fast immer 465. Nicht 993/143 (Posteingang) oder 587."> <input id="pfUser" placeholder="Benutzername (wenn anders als E-Mail)"></div>
           </details>
           <button class="primar" type="submit">Speichern und prüfen</button>
         </form>
@@ -1225,7 +1225,7 @@ $('formPostfach').addEventListener('submit', async (e) => {
   $('pfStatus').textContent = 'Speichert und meldet sich testweise beim Postfach an …';
   try {
     const r = await versandAufruf({ aktion: 'postfach', gebiet: pfGebiet(), absender_name: $('pfName').value, email: $('pfMail').value, passwort: $('pfPasswort').value || undefined,
-      host: $('pfHost').value, port: [25, 587].includes(Number($('pfPort').value)) ? 465 : Number($('pfPort').value) || 465, benutzer: $('pfUser').value });
+      host: $('pfHost').value, port: [465, 2465, 2525].includes(Number($('pfPort').value)) ? Number($('pfPort').value) : 465, benutzer: $('pfUser').value });
     await postfachLaden($('einheit').value);
     if (!r.ok) $('pfStatus').innerHTML = '<span class="fehler">Gespeichert, aber die Anmeldung klappt nicht: ' + esc(r.fehler) + '</span>';
   } catch (x) { $('pfStatus').innerHTML = '<span class="fehler">' + esc(x.message) + '</span>'; }
