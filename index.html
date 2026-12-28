@@ -136,7 +136,7 @@
     <section id="tab-verteiler" hidden>
       <div class="karte">
         <h3 style="margin-top:0">Verteiler</h3>
-        <p class="klein" style="margin-top:0">Kontakte per CSV oder Excel hochladen (Spalten wie gewohnt: Mail, Telefonnummer, Anrede, Name, Text, Grußformel, Signatur, Medium). Anrede, Text, Grußformel und Signatur kommen in jede Mail an diesen Kontakt.</p>
+        <p class="klein" style="margin-top:0">Kontakte von Hand eintragen (bei einem Verteiler auf „Kontakte“) oder per CSV/Excel hochladen (Spalten wie gewohnt: Mail, Telefonnummer, Anrede, Name, Text, Grußformel, Signatur, Medium). Anrede, Text, Grußformel und Signatur kommen in jede Mail an diesen Kontakt.</p>
         <div id="vtListe"></div>
         <div class="zeile" style="justify-content:flex-start;margin-top:12px;gap:8px;flex-wrap:wrap">
           <input id="vtDatei" type="file" accept=".csv,.xlsx,.xls">
@@ -144,6 +144,11 @@
           <input id="vtNeuName" placeholder="Name des neuen Verteilers" hidden>
           <select id="vtGebietNeu" hidden></select>
           <button class="primar" id="vtImport">Hochladen</button>
+        </div>
+        <div class="zeile" style="justify-content:flex-start;margin-top:8px;gap:8px;flex-wrap:wrap">
+          <input id="vtLeerName" placeholder="Name, z. B. Presse Bund">
+          <select id="vtLeerGebiet" hidden></select>
+          <button id="vtLeer">+ Verteiler anlegen und Kontakte von Hand eintragen</button>
         </div>
         <div id="vtStatus" class="klein" role="status"></div>
       </div>
@@ -1177,14 +1182,24 @@ async function verteilerLaden(org) {
   $('vtListe').innerHTML = vtDaten.length ? vtDaten.map((v) => `<div class="zeile" style="border-top:1px solid var(--ln);padding:8px 0">
       <span><b>${esc(v.name)}</b> <span class="klein">· ${v.anzahl} Kontakte${v.gebiet_code ? ' · für ' + esc(gebietName[v.gebiet_code] || v.gebiet_code) : ''}</span></span>
       <span style="display:flex;gap:6px"><button data-vt-oeffnen="${v.id}">Kontakte</button><button data-vt-export="${v.id}">CSV</button><button data-vt-weg="${v.id}">Löschen</button></span></div>`).join('')
-    : '<div class="leer">Noch kein Verteiler. Einfach eine CSV- oder Excel-Datei hochladen.</div>';
+    : '<div class="leer">Noch kein Verteiler. Unten einen anlegen und Kontakte von Hand eintragen – oder eine CSV-/Excel-Datei hochladen.</div>';
   $('vtZiel').innerHTML = vtDaten.map((v) => `<option value="${v.id}">in „${esc(v.name)}“</option>`).join('') + '<option value="neu">als neuen Verteiler</option>';
   if (!vtDaten.length) $('vtZiel').value = 'neu';
   $('vtNeuName').hidden = $('vtZiel').value !== 'neu';
   const ogN = (await sb.from('organisation_gebiet').select('gebiet_code').eq('organisation_id', org)).data || [];
   $('vtGebietNeu').innerHTML = ogN.map((g) => `<option value="${g.gebiet_code}">für ${esc(gebietName[g.gebiet_code] || g.gebiet_code)}</option>`).join('');
   $('vtGebietNeu').hidden = ogN.length < 2 || $('vtZiel').value !== 'neu';
+  $('vtLeerGebiet').innerHTML = $('vtGebietNeu').innerHTML; $('vtLeerGebiet').hidden = ogN.length < 2;
 }
+$('vtLeer').addEventListener('click', async () => {
+  const org = $('einheit').value, name = $('vtLeerName').value.trim();
+  if (!name) { $('vtStatus').textContent = 'Bitte einen Namen für den Verteiler eintragen.'; $('vtLeerName').focus(); return; }
+  const { data, error } = await sb.from('verteiler').insert({ organisation_id: org, name, gebiet_code: $('vtLeerGebiet').hidden ? null : $('vtLeerGebiet').value || null }).select('id').single();
+  if (error) { $('vtStatus').textContent = 'Fehler: ' + error.message; return; }
+  $('vtLeerName').value = ''; $('vtStatus').textContent = `Verteiler „${name}“ angelegt. Jetzt unten Kontakte eintragen.`;
+  await verteilerLaden(org); await verteilerZeigen(data.id);
+  $('vtDetail').querySelector('[name=email]')?.focus();
+});
 $('vtZiel').addEventListener('change', () => { $('vtNeuName').hidden = $('vtZiel').value !== 'neu'; $('vtGebietNeu').hidden = $('vtZiel').value !== 'neu' || !$('vtGebietNeu').options.length; });
 const VT_SPALTEN = { email: ['mail', 'e-mail', 'email', 'e-mail-adresse', 'mailadresse'], telefon: ['telefonnummer', 'telefon', 'tel', 'handy'], anrede: ['anrede'], name: ['name', 'vollständiger name'],
   text: ['text'], grussformel: ['grußformel', 'grussformel'], signatur: ['signatur'], medium: ['medium', 'redaktion', 'medien'] };
