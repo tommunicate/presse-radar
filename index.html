@@ -40,6 +40,7 @@
   .warn { background:var(--gb); color:var(--gt); border-radius:10px; padding:10px 14px; margin:10px 0; }
   .fass { display:inline-block; margin:0 6px 6px 0; padding:3px 10px; border-radius:999px; border:1px solid var(--ln); background:#fff; font-size:13px; cursor:pointer; }
   .fass.aktiv { background:var(--tx); color:#fff; border-color:var(--tx); }
+[hidden] { display: none !important; }
 </style>
 </head>
 <body>
@@ -1224,7 +1225,7 @@ $('formPostfach').addEventListener('submit', async (e) => {
   $('pfStatus').textContent = 'Speichert und meldet sich testweise beim Postfach an …';
   try {
     const r = await versandAufruf({ aktion: 'postfach', gebiet: pfGebiet(), absender_name: $('pfName').value, email: $('pfMail').value, passwort: $('pfPasswort').value || undefined,
-      host: $('pfHost').value, port: Number($('pfPort').value), benutzer: $('pfUser').value });
+      host: $('pfHost').value, port: [25, 587].includes(Number($('pfPort').value)) ? 465 : Number($('pfPort').value) || 465, benutzer: $('pfUser').value });
     await postfachLaden($('einheit').value);
     if (!r.ok) $('pfStatus').innerHTML = '<span class="fehler">Gespeichert, aber die Anmeldung klappt nicht: ' + esc(r.fehler) + '</span>';
   } catch (x) { $('pfStatus').innerHTML = '<span class="fehler">' + esc(x.message) + '</span>'; }
