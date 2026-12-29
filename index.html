@@ -543,7 +543,9 @@ $('planListe').addEventListener('click', async (e) => {
     let einladung = '';
     if (t.aussendung_id) { const { data: v } = await sb.from('variante').select('text').eq('aussendung_id', t.aussendung_id).order('gebiet_code', { nullsFirst: true }).limit(1).maybeSingle(); einladung = v?.text || ''; }
     const wann = new Date(t.beginn).toLocaleString('de-AT', { weekday: 'long', day: 'numeric', month: 'long', ...(t.ganztags ? {} : { hour: '2-digit', minute: '2-digit' }) });
-    schreiben({ wunsch: `NACHBERICHT zu unserer Veranstaltung „${t.titel}“ am ${wann}${t.ort ? ' (' + t.ort + ')' : ''}. Schreib einen kurzen Nachbericht in der Vergangenheit; was nicht bekannt ist (wie viele Leute, Stimmen, Ergebnisse), als [PLATZHALTER]. Bildhinweis vorsehen.${einladung ? '\n\nDIE EINLADUNG DAZU:\n' + einladung : ''}` }, e.target, 'planStatus');
+    const wie = prompt('Kurz: Wie war es? (optional – z. B. „40 Leute, viele Fragen zu Heizkosten, Bezirksrat XY war da“)', '');
+    if (wie === null) return;
+    schreiben({ wunsch: `NACHBERICHT zu unserer Veranstaltung „${t.titel}“ am ${wann}${t.ort ? ' (' + t.ort + ')' : ''}. Schreib einen kurzen Nachbericht in der Vergangenheit. ${wie.trim() ? 'SO WAR ES (nur das verwenden): ' + wie.trim() + '. ' : ''}Erfinde NICHTS über Besucherzahl, Stimmung, Gespräche oder Ergebnisse – was nicht oben steht, als [PLATZHALTER: …]. Bildhinweis vorsehen.${einladung ? '\n\nDIE EINLADUNG DAZU:\n' + einladung : ''}` }, e.target, 'planStatus');
     return;
   }
   if (e.target.dataset.terminWeg) {
