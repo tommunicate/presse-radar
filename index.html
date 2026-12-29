@@ -1825,7 +1825,11 @@ $('stListe').addEventListener('click', async (e) => {
   if (d.stTrennen) {
     e.preventDefault();
     const [org, g] = d.stTrennen.split('|');
-    if (!confirm(`${gebietName[g] || g} aus der GO herauslösen? Der Bezirk bekommt eine eigene, leere Einheit; Aussendungen, Verteiler usw. bleiben bei der GO.`)) return;
+    const { data: vs, error: ve } = await sb.rpc('go_trennen_vorschau', { p_org: org, p_gebiet: g });
+    if (ve) { $('stStatus').innerHTML = '<span class="fehler">' + esc(ve.message) + '</span>'; return; }
+    const mit = [vs.postfach && 'Postfach ' + vs.postfach, vs.mailvorlage && 'Mailvorlage', vs.signaturen && vs.signaturen + ' Signatur(en)', vs.rueckfrage && 'Rückfragehinweis',
+      vs.zitatgeber && vs.zitatgeber + ' Zitatgeber·in(nen)', ...(vs.verteiler || []).map((v) => `Verteiler „${v.name}“ (${v.kontakte} Kontakte)`)].filter(Boolean);
+    if (!confirm(`${gebietName[g] || g} aus der GO herauslösen?\n\nWandert mit zur neuen Einheit:\n${mit.length ? '• ' + mit.join('\n• ') : '– nichts Bezirksspezifisches –'}\n\nBleibt bei der GO: ${vs.aussendungen} Aussendung(en) und die ${vs.personen} Person(en) – Personen danach unter „Nutzer·innen & Zugänge“ der neuen Einheit zuordnen.`)) return;
     const { error } = await sb.rpc('go_trennen', { p_org: org, p_gebiet: g });
     $('stStatus').innerHTML = error ? '<span class="fehler">' + esc(error.message) + '</span>' : '✓ Herausgelöst.';
     strukturLaden($('einheit').value);
