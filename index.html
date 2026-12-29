@@ -235,6 +235,12 @@
           <div><button class="primar" type="submit">Mailvorlage speichern</button> <span id="mvStatus" class="klein" role="status"></span></div>
         </form>
       </div>
+      <div class="karte">
+        <h3 style="margin-top:0">Fotoablagen</h3>
+        <p class="klein" style="margin-top:0">Links zu euren Fotoalben (Flickr, Google Drive, Nextcloud …). Sie erscheinen im Entwurf bei den Fotos – ein Klick, und ihr seid dort.</p>
+        <div id="flListe" class="klein"></div>
+        <div class="zeile" style="justify-content:flex-start;gap:6px;margin-top:6px"><input id="flName" placeholder="Name, z. B. Flickr KPÖ Wien" style="min-width:200px"> <input id="flUrl" placeholder="https://…" style="min-width:300px;flex:1"> <button id="flDazu">Hinzufügen</button> <span id="flStatus" class="klein"></span></div>
+      </div>
       <div class="karte" id="karteStruktur" hidden>
         <h3 style="margin-top:0">Bezirke & GOs</h3>
         <p class="klein" style="margin-top:0">Bezirke dieses Landes. Mehrere anhaken und zu einer GO zusammenlegen – oder einen Bezirk wieder aus einer GO herauslösen. Bezirke mit Inhalten (Aussendungen, Verteiler, Personen …) können nur Ziel einer Zusammenlegung sein.</p>
@@ -282,17 +288,6 @@
         <div id="svFrei" style="columns:2"></div>
       </div>
       <div class="karte klein"><b>Rückfragehinweis:</b> kommt automatisch aus der Standard-Signatur (Funktion, Name, Mail, Telefon) – bei GOs pro Bezirk. Ändern unter „Mailvorlage“ → Signatur.</div>
-      <form id="formKontakt" class="karte" hidden>
-        <h3 style="margin-top:0">Rückfragehinweis</h3>
-        <p class="klein" style="margin-top:0" id="rHinweis">Steht unter jeder Aussendung dieser Einheit.</p>
-        <div class="zeile" style="justify-content:flex-start">
-          <input id="rName" placeholder="Name, z. B. Thomas Kessler"> <input id="rFunk" placeholder="Funktion, z. B. Pressesprecher der KPÖ Penzing" style="min-width:260px">
-          <input id="rMail" type="email" placeholder="E-Mail"> <input id="rTel" placeholder="Telefon">
-          <button class="primar" type="submit">Speichern</button>
-        </div>
-        <div id="rBezirke"></div>
-        <div id="kontaktStatus" class="klein"></div>
-      </form>
       <form id="formStil" class="karte" hidden>
         <h3 style="margin-top:0">Kampagne (nur Bund, optional)</h3>
         <p class="klein" style="margin-top:0">Das KPÖ-Wording ist für alle fest eingebaut. Hier nur eintragen, wenn gerade eine Kampagne oder ein Themenmonat läuft: Der Slogan kommt dann in jeder Aussendung aller Ebenen vor. Sonst leer lassen.</p>
@@ -837,7 +832,7 @@ $('eigSpeichern').addEventListener('click', async () => {
 let offen = null;   // { a, v, fassungen, zitate, gezeigt }
 async function oeffnen(aussendungId, hinweise) {
   tabZeigen('entwuerfe');
-  const { data: a } = await sb.from('aussendung').select('id,titel,status,doc_url,vorlage_von,album_url').eq('id', aussendungId).single();
+  const { data: a } = await sb.from('aussendung').select('id,titel,status,doc_url,vorlage_von').eq('id', aussendungId).single();
   const { data: vs } = await sb.from('variante').select('id,text,gebiet_code').eq('aussendung_id', aussendungId).order('gebiet_code', { ascending: true, nullsFirst: true });
   if (!a || !vs || !vs.length) { $('entwurfStatus').textContent = 'Entwurf nicht gefunden.'; return; }
   const gewaehlt = typeof hinweise === 'object' && hinweise && hinweise.variante ? hinweise.variante : (offen && offen.a.id === aussendungId ? offen.v.id : null);
@@ -861,7 +856,7 @@ async function oeffnen(aussendungId, hinweise) {
     sb.rpc('sperren_fuer', { p_aussendung: a.id }), a.vorlage_von ? sb.rpc('vorlage_info', { p_aussendung: a.id }) : Promise.resolve({ data: null }),
     sb.rpc('betreut_von', { p_org: $('einheit').value }), sb.rpc('vorlage_status', { p_aussendung: a.id }),
     sb.from('ebene_regel').select('uebernahme').eq('eltern_id', $('einheit').value).maybeSingle()]);
-  const { data: ebk } = await sb.rpc('ebenen_kontext', { p_aussendung: a.id });
+  const [{ data: ebk }, { data: fl }] = await Promise.all([sb.rpc('ebenen_kontext', { p_aussendung: a.id }), sb.from('foto_link').select('name,url').eq('organisation_id', $('einheit').value).order('name')]);
   let pfsE = pfs, mvsE = mvs, sigsE = sigs, vertreten = false;
   if (eltern && !(pfs || []).length) {   // Stellvertretung: Postfach, Mailvorlage und Signatur der betreuenden Einheit
     vertreten = true;
@@ -871,7 +866,7 @@ async function oeffnen(aussendungId, hinweise) {
   const pf = (pfsE || []).find((x) => gb && x.gebiet === gb) || (pfsE || []).find((x) => x.gebiet === '') || null;
   const mvText = ((mvsE || []).find((x) => gb && x.gebiet === gb)?.text) || ((mvsE || []).find((x) => x.gebiet === '')?.text) || '';
   const { data: links } = await sb.from('freigabe_link').select('token,empfaenger,erstellt_am,entscheidung,kommentar,beantwortet_am,freigabe_kommentar(id,stelle,kommentar,vorschlag,von,erstellt_am,erledigt)').eq('variante_id', v.id).order('erstellt_am');
-  offen = { a, v, vs, gebiete: (og || []).map((g) => g.gebiet_code), fassungen: f.data || [], zitate: z.data || [], frei: Math.max(0, 2 - (n.count || 0)), links: links || [], verteiler: (vts || []).map((x) => ({ ...x, anzahl: x.kontakt?.[0]?.count || 0 })), versaende: vss || [], postfach: pf, vorlageText: mvText, signaturen: (sigsE || []).filter((s) => s.gebiet === gb || (s.gebiet === '' && !(sigsE || []).some((x) => gb && x.gebiet === gb))), fotos: fotos || [], sperren: sperren || [], vinfo, vertreten, vstatus: vstatus || [], ebk: ebk || { noetig: false }, weitergabe: !!regel?.uebernahme && !a.vorlage_von && einheiten.some((x) => x.eltern_id === $('einheit').value), hinweise: hinweise || (offen && offen.a.id === aussendungId ? offen.hinweise : null) };
+  offen = { a, v, vs, gebiete: (og || []).map((g) => g.gebiet_code), fassungen: f.data || [], zitate: z.data || [], frei: Math.max(0, 2 - (n.count || 0)), links: links || [], verteiler: (vts || []).map((x) => ({ ...x, anzahl: x.kontakt?.[0]?.count || 0 })), versaende: vss || [], postfach: pf, vorlageText: mvText, signaturen: (sigsE || []).filter((s) => s.gebiet === gb || (s.gebiet === '' && !(sigsE || []).some((x) => gb && x.gebiet === gb))), fotos: fotos || [], sperren: sperren || [], vinfo, vertreten, vstatus: vstatus || [], ebk: ebk || { noetig: false }, fotoLinks: fl || [], weitergabe: !!regel?.uebernahme && !a.vorlage_von && einheiten.some((x) => x.eltern_id === $('einheit').value), hinweise: hinweise || (offen && offen.a.id === aussendungId ? offen.hinweise : null) };
   offen.gezeigt = offen.fassungen.length ? offen.fassungen[offen.fassungen.length - 1].nr : null;
   if (vinfo?.ziel) offen.vkontext = (await sb.rpc('vorlage_kontext', { p_ziel: vinfo.ziel })).data;
   zeichneEntwurf();
@@ -942,8 +937,7 @@ function zeichneEntwurf() {
       <input data-foto-credit="${f.id}" value="${esc(f.credit || '')}" placeholder="© KPÖ …" style="width:100%;margin-top:4px">
       <div class="zeile" style="margin-top:4px"><span class="klein">${f.groesse_klein ? Math.round(f.groesse_klein / 1024) + ' KB im Anhang' : ''}</span><a href="#" class="klein" data-foto-weg="${f.id}">entfernen</a></div></div>`).join('')}
       ${offen.fotos.length < 3 ? `<label style="border:1px dashed var(--ln);border-radius:8px;width:220px;min-height:120px;display:flex;align-items:center;justify-content:center;cursor:pointer" class="klein">+ Foto hinzufügen<input id="eFoto" type="file" accept="image/jpeg,image/png,image/webp" multiple hidden></label>` : ''}</div>
-    <div class="zeile" style="justify-content:flex-start;margin-top:8px"><label class="klein">Link zum Fotoalbum (Flickr, Nextcloud …, optional – kommt in die Mail)
-      <input id="eAlbum" value="${esc(a.album_url || '')}" placeholder="https://flickr.com/…" style="min-width:320px"></label></div>
+    ${offen.fotoLinks.length ? `<div class="klein" style="margin-top:8px">Eure Fotoablagen: ${offen.fotoLinks.map((l) => `<a href="${esc(l.url)}" target="_blank" rel="noopener" class="chip hg" style="text-decoration:none">📁 ${esc(l.name)} ↗</a>`).join(' ')}</div>` : ''}
     <span id="eFotoStatus" class="klein"></span>
     ${istNeueste ? `<h4 style="margin:14px 0 6px">Versenden</h4>
     ${offen.versaende.map((s) => `<div class="klein" style="margin:2px 0">${s.status === 'versendet' ? '✓' : s.status === 'laeuft' ? '…' : '⚠'} ${zeit(s.zeit)} an ${s.einzeln ? 'einzelne Adresse(n)' : '„' + esc(s.verteiler?.name || '') + '“'}: ${s.gesendet} von ${s.anzahl} verschickt${s.fehler ? `, <span class="fehler">${s.fehler} fehlgeschlagen</span>` : ''}${s.status === 'laeuft' ? ` <button data-versand-weiter="${s.id}">Fortsetzen</button>` : ''}</div>`).join('')}
@@ -1019,13 +1013,6 @@ $('entwurf').addEventListener('change', async (e) => {
       }
       await oeffnen(offen.a.id, { variante: offen.v.id });
     } catch (x) { $('eFotoStatus').innerHTML = '<span class="fehler">' + esc(x.message) + '</span>'; }
-    return;
-  }
-  if (t.id === 'eAlbum') {
-    const url = t.value.trim();
-    if (url && !/^https?:\/\//i.test(url)) { $('eFotoStatus').innerHTML = '<span class="fehler">Bitte einen Link mit https:// eintragen.</span>'; return; }
-    const { error } = await sb.from('aussendung').update({ album_url: url || null }).eq('id', offen.a.id);
-    $('eFotoStatus').innerHTML = error ? '<span class="fehler">' + esc(error.message) + '</span>' : '✓ Album-Link gespeichert'; if (!error) offen.a.album_url = url || null;
     return;
   }
   if (t.dataset.fotoUnterschrift || t.dataset.fotoCredit) {
@@ -2064,8 +2051,22 @@ $('stListe').addEventListener('click', async (e) => {
     strukturLaden($('einheit').value);
   }
 });
+async function fotoLinksLaden(org) {
+  const { data } = await sb.from('foto_link').select('id,name,url').eq('organisation_id', org).order('name');
+  $('flListe').innerHTML = (data || []).map((l) => `<div class="zeile" style="border-top:1px solid var(--ln);padding:4px 0"><a href="${esc(l.url)}" target="_blank" rel="noopener">📁 ${esc(l.name)}</a><a href="#" data-fl-weg="${l.id}">entfernen</a></div>`).join('') || 'Noch keine Ablage eingetragen.';
+}
+$('flDazu').addEventListener('click', async () => {
+  const name = $('flName').value.trim(), url = $('flUrl').value.trim();
+  if (!name || !/^https?:\/\//i.test(url)) { $('flStatus').textContent = 'Bitte Name und einen Link mit https:// eintragen.'; return; }
+  const { error } = await sb.from('foto_link').insert({ organisation_id: $('einheit').value, name, url });
+  $('flStatus').textContent = error ? 'Fehler: ' + error.message : '✓ hinzugefügt'; if (!error) { $('flName').value = ''; $('flUrl').value = ''; fotoLinksLaden($('einheit').value); }
+});
+$('flListe').addEventListener('click', async (e) => {
+  if (!e.target.dataset.flWeg) return; e.preventDefault();
+  await sb.from('foto_link').delete().eq('id', e.target.dataset.flWeg); fotoLinksLaden($('einheit').value);
+});
 async function einstellungen(org) {
-  strukturLaden(org); ebenenLaden(org);
+  strukturLaden(org); ebenenLaden(org); fotoLinksLaden(org);
   const ogV = (await sb.from('organisation_gebiet').select('gebiet_code').eq('organisation_id', org)).data || [];
   $('pfGebietZeile').hidden = ogV.length < 2;
   if (ogV.length > 1) { const alt = $('pfGebiet').value; $('pfGebiet').innerHTML = ogV.map((g) => `<option value="${g.gebiet_code}">${esc(gebietName[g.gebiet_code] || g.gebiet_code)}</option>`).join('') + '<option value="">gemeinsam (Ersatz, wenn beim Bezirk nichts steht)</option>';
@@ -2073,23 +2074,12 @@ async function einstellungen(org) {
   postfachLaden(org); vorlageLaden(org);
   const o = einheiten.find((x) => x.id === org);
   const [h, zg, og] = await Promise.all([
-    sb.from('hausstil').select('slogans,schlussabsatz,hinweise,rueckfrage_name,rueckfrage_funktion,rueckfrage_mail,rueckfrage_telefon').eq('organisation_id', org).maybeSingle(),
+    sb.from('hausstil').select('slogans,schlussabsatz,hinweise').eq('organisation_id', org).maybeSingle(),
     sb.from('zitatgeber').select('id,vorname,nachname,funktion,standard,gebiet_code,aktiv').eq('organisation_id', org).order('standard', { ascending: false }),
     sb.from('organisation_gebiet').select('gebiet_code').eq('organisation_id', org)
   ]);
   $('formStil').hidden = o?.ebene !== 'bund';
   quellen(org);
-  $('rName').value = h.data?.rueckfrage_name || ''; $('rFunk').value = h.data?.rueckfrage_funktion || '';
-  $('rMail').value = h.data?.rueckfrage_mail || ''; $('rTel').value = h.data?.rueckfrage_telefon || '';
-  const gb = (og.data || []).map((g) => g.gebiet_code);
-  if (gb.length > 1) {
-    const { data: rg } = await sb.from('rueckfrage_gebiet').select('*').eq('organisation_id', org);
-    $('rHinweis').textContent = 'Oben: für die Hauptfassung. Darunter je Bezirk für die Bezirks-Fassungen (leer = wie oben).';
-    $('rBezirke').innerHTML = gb.map((g) => { const r = (rg || []).find((x) => x.gebiet_code === g) || {};
-      return `<div class="zeile" style="justify-content:flex-start;margin-top:8px" data-rgebiet="${g}"><b style="min-width:170px">${esc(gebietName[g] || g)}</b>
-        <input data-f="name" placeholder="Name" value="${esc(r.name || '')}"> <input data-f="funktion" placeholder="Funktion" style="min-width:240px" value="${esc(r.funktion || '')}">
-        <input data-f="mail" type="email" placeholder="E-Mail" value="${esc(r.mail || '')}"> <input data-f="telefon" placeholder="Telefon" value="${esc(r.telefon || '')}"></div>`; }).join('');
-  } else { $('rHinweis').textContent = 'Steht unter jeder Aussendung dieser Einheit.'; $('rBezirke').innerHTML = ''; }
   $('sSlogans').value = (h.data?.slogans || []).join('\n'); $('sSchluss').value = h.data?.schlussabsatz || '';
   $('zgGebiet').innerHTML = '<option value="">für die ganze Einheit</option>' + (og.data || []).map((g) => `<option value="${g.gebiet_code}">nur ${esc(gebietName[g.gebiet_code] || g.gebiet_code)}</option>`).join('');
   $('zgGebiet').hidden = !(og.data || []).length;
@@ -2101,20 +2091,6 @@ $('formStil').addEventListener('submit', async (e) => {
   const { error } = await sb.from('hausstil').upsert({ organisation_id: $('einheit').value, slogans: $('sSlogans').value.split('\n').map((s) => s.trim()).filter(Boolean),
     schlussabsatz: $('sSchluss').value.trim() || null, geaendert_von: user.id, geaendert_am: new Date().toISOString() });
   $('stilStatus').textContent = error ? 'Fehler: ' + error.message : 'Gespeichert. Gilt ab dem nächsten Entwurf für alle Ebenen.';
-});
-$('formKontakt').addEventListener('submit', async (e) => {
-  e.preventDefault();
-  const { data: { user } } = await sb.auth.getUser();
-  const { error } = await sb.from('hausstil').upsert({ organisation_id: $('einheit').value, rueckfrage_name: $('rName').value.trim() || null,
-    rueckfrage_funktion: $('rFunk').value.trim() || null, rueckfrage_mail: $('rMail').value.trim() || null, rueckfrage_telefon: $('rTel').value.trim() || null,
-    geaendert_von: user.id, geaendert_am: new Date().toISOString() });
-  let fehler = error;
-  for (const zeile of document.querySelectorAll('[data-rgebiet]')) {
-    const w = (f) => zeile.querySelector(`[data-f="${f}"]`).value.trim() || null;
-    const r = await sb.from('rueckfrage_gebiet').upsert({ organisation_id: $('einheit').value, gebiet_code: zeile.dataset.rgebiet, name: w('name'), funktion: w('funktion'), mail: w('mail'), telefon: w('telefon') });
-    fehler = fehler || r.error;
-  }
-  $('kontaktStatus').textContent = fehler ? 'Fehler: ' + fehler.message : 'Gespeichert. Gilt ab dem nächsten Entwurf.';
 });
 $('formZg').addEventListener('submit', async (e) => {
   e.preventDefault();
