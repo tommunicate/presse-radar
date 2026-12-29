@@ -385,7 +385,8 @@ async function kontingent(org) {
 
 async function radar(org) {
   $('radarListe').innerHTML = '<div class="leer">Lädt …</div>';
-  const { data, error } = await sb.rpc('radar_fuer', { p_org: org, p_tage: 3 });
+  const [{ data, error }, { data: sperrenR }] = await Promise.all([sb.rpc('radar_fuer', { p_org: org, p_tage: 3 }), sb.rpc('sperren_aktiv', { p_org: org })]);
+  const sperreVon = (m) => (sperrenR || []).find((x) => x.schlagworte.some((w) => (m.titel + ' ' + (m.thema || '') + ' ' + (m.begruendung || '')).toLowerCase().includes(w)));
   if (error) { $('radarListe').innerHTML = `<div class="karte fehler">${esc(error.message)}</div>`; return; }
   let hg = false; try { hg = localStorage.getItem('radarHg') === '1'; } catch {}
   $('radarHg').checked = hg;
@@ -403,6 +404,7 @@ async function radar(org) {
         <div style="flex:1;min-width:260px">
           <span class="chip ${m.relevant === 'ja' ? 'ja' : 'hg'}">${m.relevant === 'ja' ? 'Relevant' : 'Hintergrund'}</span>
           ${m.wie ? `<span class="chip hg">${esc(m.wie)}</span>` : ''}
+          ${(() => { const sp = sperreVon(m); return sp ? `<span class="chip" style="background:#fdecea;color:#8a1c12" title="${sp.art === 'alles' ? 'Versand nur nach Freigabe' : 'Aufrufe zu eigenen Aktionen gehen durch, Forderungen brauchen eine Freigabe'}">🔒 ${esc(sp.thema)} – gesperrt von ${esc(sp.von)}</span>` : ''; })()}
           <h3 style="margin:6px 0 4px;font-size:16px"><a href="${esc(m.url)}" target="_blank" rel="noopener">${esc(m.titel)}</a></h3>
           <div class="klein">${esc(m.quelle)} · ${zeit(m.datum || m.eingang)}${m.gebiete.length ? ' · ' + m.gebiete.map((c) => esc(gebietName[c] || c)).join(', ') : ''}${m.thema ? ' · ' + esc(m.thema) : ''}</div>
           ${m.begruendung ? `<p style="margin:8px 0 0">${esc(m.begruendung)}</p>` : ''}
@@ -445,7 +447,7 @@ async function plan(org) {
     <div class="karte">
       <div class="zeile">
       <span><b>${tag ? tagText(tag) : 'Termin offen'}</b> · ${esc(x.titel)}<br><span class="klein">${esc(ART[x.art] || x.art)} · ${esc(STATUS[x.status] || x.status)}${x.automatisch ? ' · Vorschlag zum Termin' : ''}</span>${echoChip(x, tag)}</span>
-      <span style="display:flex;gap:6px;flex-wrap:wrap">${x.aussendung_id ? `<button data-oeffnen="${x.aussendung_id}">Entwurf öffnen</button>` : x.status === 'geplant' ? `<button class="primar" data-schreiben="plan:${x.id}">Aussendung schreiben</button><button data-eigen="${x.id}" data-eigen-titel="${esc(x.titel)}">Eigenen Text einfügen</button>` : ''}${x.status === 'freigegeben' ? `<button data-versendet="${x.id}">Als versendet markieren</button>` : ''}${x.status === 'versendet' || (planEcho[x.id] || []).length ? `<button data-echo="${x.id}">Medienecho</button>` : ''}${x.automatisch && x.status === 'geplant' ? `<button data-verwerfen="${x.id}">Verwerfen</button>` : ''}</span>
+      <span style="display:flex;gap:6px;flex-wrap:wrap">${x.aussendung_id ? `<button data-oeffnen="${x.aussendung_id}">Entwurf öffnen</button>` : x.status === 'geplant' ? `<button class="primar" data-schreiben="plan:${x.id}">Aussendung schreiben</button><button data-eigen="${x.id}" data-eigen-titel="${esc(x.titel)}">Eigenen Text einfügen</button>` : ''}${x.aussendung_id && ['in_arbeit', 'in_freigabe', 'freigegeben'].includes(x.status) ? `<button data-versendet="${x.id}" data-versendet-a="${x.aussendung_id}" title="Wenn ihr außerhalb der App verschickt habt – die App sucht dann Medienecho und nimmt den Text als Stilvorlage">Als versendet markieren</button>` : ''}${x.status === 'versendet' || (planEcho[x.id] || []).length ? `<button data-echo="${x.id}">Medienecho</button>` : ''}${x.automatisch && x.status === 'geplant' ? `<button data-verwerfen="${x.id}">Verwerfen</button>` : ''}</span>
       </div>
       <div id="echo-${x.id}" hidden></div>
     </div>`;
@@ -544,7 +546,9 @@ $('planListe').addEventListener('click', async (e) => {
   } else if (e.target.dataset.oeffnen) {
     oeffnen(e.target.dataset.oeffnen);
   } else if (e.target.dataset.versendet) {
+    if (!confirm('Als versendet markieren? Nur, wenn die Aussendung außerhalb der App verschickt wurde.')) return;
     const { error } = await sb.from('plan_eintrag').update({ status: 'versendet' }).eq('id', e.target.dataset.versendet);
+    if (!error && e.target.dataset.versendetA) await sb.from('aussendung').update({ status: 'versendet' }).eq('id', e.target.dataset.versendetA);
     $('planStatus').textContent = error ? 'Fehler: ' + error.message : 'Als versendet markiert. Ab jetzt sucht die App nach Medienecho.';
     plan($('einheit').value);
   } else if (e.target.dataset.echo) {
@@ -845,12 +849,19 @@ async function oeffnen(aussendungId, hinweise) {
   offen.gezeigt = offen.fassungen.length ? offen.fassungen[offen.fassungen.length - 1].nr : null;
   if (vinfo?.ziel) offen.vkontext = (await sb.rpc('vorlage_kontext', { p_ziel: vinfo.ziel })).data;
   zeichneEntwurf();
+  if (offen.sperren.some((x) => x.art === 'forderungen' && !x.ki && x.status !== 'frei') && !offen.geprueft) {
+    const id = offen.a.id;
+    try { await ki({ aktion: 'sperre_pruefen', aussendung_id: id }); } catch (x) { $('entwurfStatus').textContent = 'Prüfung der Themensperre nicht möglich: ' + x.message; return; }
+    if (offen?.a.id === id) { const { data: sp } = await sb.rpc('sperren_fuer', { p_aussendung: id }); offen.sperren = sp || []; offen.geprueft = true; zeichneEntwurf(); }
+  }
   $('entwurf').scrollIntoView({ behavior: 'smooth' });
 }
 function zeichneEntwurf() {
   const { a, v, vs, gebiete, fassungen, zitate, frei, hinweise, gezeigt } = offen;
   const gesperrt = !!a.vorlage_von;   // übernommene Vorlage: Text gesperrt, nur Zitat und Lokalbezug
-  const sperreOffen = offen.sperren.filter((x) => x.status !== 'frei');
+  const sperreOffen = offen.sperren.filter((x) => x.status !== 'frei' && !(x.art === 'forderungen' && x.ki?.erlaubt));
+  const zitatOffen = zitate.some((q) => q.freigegeben !== 'ja');
+  const sendeSperre = sperreOffen.length ? 'Thema gesperrt – erst Freigabe anfragen (oben)' : zitatOffen ? 'Erst alle Zitate freigeben (unten bei „Zitate“)' : '';
   const fehlend = gebiete.length > 1 && !gesperrt ? gebiete.filter((g) => !vs.some((x) => x.gebiet_code === g)) : [];
   const neueste = fassungen[fassungen.length - 1];
   const g = fassungen.find((x) => x.nr === gezeigt) || neueste;
@@ -876,11 +887,12 @@ function zeichneEntwurf() {
             <div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:6px">${k.stelle ? `<button data-k-zeigen="${k.id}">Zeigen</button>` : ''}${k.vorschlag ? `<button class="primar" data-k-uebernehmen="${k.id}">Übernehmen</button>` : ''}<button data-k-erledigt="${k.id}">Erledigt</button></div>
           </div>`).join('')}</div></div>`; })()}
     ${istNeueste ? `<p style="margin:8px 0;display:flex;gap:6px;flex-wrap:wrap">${gesperrt ? '' : '<button id="eSpeichern">Änderungen speichern</button> '}<button id="eKopieren">Text kopieren</button> <button id="eWord">Als Word herunterladen</button> ${a.doc_url ? `<a href="${esc(a.doc_url)}" target="_blank" rel="noopener" style="align-self:center">Google Doc öffnen</a> ` : ''}<button id="eDoc" ${googleVerbunden ? '' : 'hidden'}>${a.doc_url ? 'Neu als Google Doc speichern' : 'In Google Docs speichern'}</button>
-      ${a.status === 'freigegeben' || a.status === 'versendet' ? '<span class="chip ja" style="align-self:center">freigegeben</span>' : '<button class="primar" id="eFrei" title="Freigegebene Aussendungen dienen künftigen Entwürfen als Stilvorlage">Freigeben</button>'} <span id="eStatus" class="klein" style="align-self:center"></span></p>`
+      ${a.status === 'versendet' ? '<span class="chip ja" style="align-self:center">versendet</span>' : ''} <span id="eStatus" class="klein" style="align-self:center"></span></p>`
       : `<p class="klein">Ältere Fassung, nur zum Nachlesen. <button id="eKopieren">Text kopieren</button> <button id="eWord">Als Word herunterladen</button></p>`}
     ${zitate.length ? `<h4 style="margin:14px 0 6px">Zitate</h4>${zitate.map((q) => `
       <div class="zeile" style="border-top:1px solid var(--ln);padding:8px 0"><span style="flex:1">„${esc(q.text)}“<br><span class="klein">${esc(q.zitatgeber ? q.zitatgeber.vorname + ' ' + q.zitatgeber.nachname + ', ' + q.zitatgeber.funktion : '')}</span></span>
-      <span class="klein">Zitat freigegeben? <button data-zitat="${q.id}" data-wert="ja" ${q.freigegeben === 'ja' ? 'class="primar"' : ''}>Ja</button> <button data-zitat="${q.id}" data-wert="nein" ${q.freigegeben === 'nein' ? 'class="primar"' : ''}>Nein</button></span></div>`).join('')}` : ''}
+      <span class="klein">${q.freigegeben === 'ja' ? `<span class="chip ja">✓ Zitat freigegeben</span> <a href="#" data-zitat="${q.id}" data-wert="offen">zurücknehmen</a>` : `<button class="primar" data-zitat="${q.id}" data-wert="ja" title="Erst klicken, wenn die zitierte Person zugestimmt hat">Zitat freigeben</button>`}</span></div>`).join('')}
+      ${zitate.some((q) => q.freigegeben !== 'ja') ? '<p class="klein fehler" style="margin:4px 0 0">Versand erst, wenn alle Zitate freigegeben sind – vorher mit der zitierten Person abklären.</p>' : ''}` : ''}
     ${istNeueste ? `<h4 style="margin:14px 0 6px">Zur Freigabe schicken</h4>
     <p class="klein" style="margin:0 0 6px">Die Person bekommt einen Link, liest die Aussendung im Browser und antwortet mit „Passt“ oder „Änderung“, ohne Login. Sie sieht immer den aktuellen Stand.</p>
     ${offen.links.map((l) => `<div class="zeile" style="border-top:1px solid var(--ln);padding:6px 0"><span>${esc(l.empfaenger || 'Freigabe-Link')} · <span class="klein">${zeit(l.erstellt_am)}</span>
@@ -905,7 +917,7 @@ function zeichneEntwurf() {
       : !offen.verteiler.length ? '<p class="klein">Noch kein Verteiler. Im Tab „Verteiler“ eine CSV-Datei hochladen.</p>'
       : `<div style="display:flex;gap:10px;flex-wrap:wrap;margin:6px 0">${offen.verteiler.map((x) => `<label class="klein" style="border:1px solid var(--ln);border-radius:8px;padding:6px 10px"><input type="checkbox" data-vt-wahl="${x.id}" ${(x.gebiet_code || null) === (v.gebiet_code || null) ? 'checked' : ''}> ${esc(x.name)} (${x.anzahl})</label>`).join('')}</div>
       ${offen.signaturen.length > 1 ? `<p class="klein" style="margin:4px 0">Signatur: <select id="eSignatur">${offen.signaturen.map((s) => `<option value="${s.id}" ${s.standard ? 'selected' : ''}>${esc(s.bezeichnung)}</option>`).join('')}</select></p>` : ''}
-      <p style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0"><button id="eTestmail">Testmail an ${esc(offen.postfach.email)}</button> <button class="primar" id="eSenden" ${sperreOffen.length ? 'disabled title="Thema gesperrt – erst Freigabe anfragen (oben)"' : ''}>Jetzt versenden</button> <span id="eVersandStatus" class="klein" style="align-self:center"></span></p>
+      <p style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0"><button id="eTestmail">Testmail an ${esc(offen.postfach.email)}</button> <button class="primar" id="eSenden" ${sendeSperre ? `disabled title="${sendeSperre}"` : ''}>Jetzt versenden</button>${sendeSperre ? ` <span class="klein fehler" style="align-self:center">${sendeSperre}</span>` : ''} <span id="eVersandStatus" class="klein" style="align-self:center"></span></p>
       ${offen.vorlageText ? '' : '<p class="klein fehler" style="margin:0 0 4px">Es fehlt noch der Begleittext für die Mail. Bitte unter Einstellungen → Mailvorlage eintragen.</p>'}
       <p class="klein" style="margin:0">Aufbau jeder Mail: Anrede, Begleittext (für alle gleich), Aussendung${offen.fotos.length ? ', Foto-Links' : ''}, Grußformel, Signatur${offen.fotos.length ? '; ' + offen.fotos.length + ' Foto(s) im Anhang' : ''}. Verschickt von ${esc(offen.postfach.email)}${offen.vertreten ? ' (Postfach der betreuenden Ebene – Stellvertretung)' : ''}. Ungespeicherte Änderungen bitte vorher speichern.</p>
 `}
@@ -919,7 +931,7 @@ function zeichneEntwurf() {
           <label class="klein"><input type="checkbox" id="eEinzelAufnehmen" checked> auch in den Verteiler aufnehmen:</label>
           <select id="eEinzelVt">${offen.verteiler.map((x) => `<option value="${x.id}" ${(x.gebiet_code || null) === (v.gebiet_code || null) ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}<option value="neu" ${offen.verteiler.length ? '' : 'selected'}>neuer Verteiler …</option></select>
           <input id="eEinzelVtName" placeholder="Name des neuen Verteilers" ${offen.verteiler.length ? 'hidden' : ''}>
-          <button class="primar" id="eEinzelSenden" ${sperreOffen.length ? 'disabled title="Thema gesperrt – erst Freigabe anfragen (oben)"' : ''}>Jetzt an diese Adresse schicken</button> <span id="eEinzelStatus" class="klein"></span>
+          <button class="primar" id="eEinzelSenden" ${sendeSperre ? `disabled title="${sendeSperre}"` : ''}>Jetzt an diese Adresse schicken</button> <span id="eEinzelStatus" class="klein"></span>
         </div>
       </details>` : ''}` : ''}
     ${offen.weitergabe || offen.vstatus.length ? ebenenWeitergabe() : ''}
@@ -1145,6 +1157,7 @@ $('entwurf').addEventListener('click', async (e) => {
     return;
   }
   if (t.dataset.zitat) {
+    e.preventDefault();
     const { data: { user } } = await sb.auth.getUser();
     const { error } = await sb.from('zitat').update({ freigegeben: t.dataset.wert, bestaetigt_am: new Date().toISOString(), bestaetigt_von: user.id }).eq('id', t.dataset.zitat);
     if (error) alert(error.message); else oeffnen(offen.a.id);
@@ -1838,10 +1851,14 @@ function ebenenEntwurfOben(gesperrt) {
       </div>` : ''}</div>`;
   }
   for (const x of offen.sperren) {
-    const st = x.status;
-    h += `<div class="warn" style="${st === 'frei' ? 'background:#e8f5e9;color:#1d5e2c' : 'background:#fdecea;color:#8a1c12'}">
-      <b>Thema „${esc(x.thema)}“ ist von ${esc(x.von)} gesperrt</b> (bis ${esc(new Date(x.bis).toLocaleDateString('de-AT'))}; Treffer: ${esc((x.treffer || []).join(', '))})<br>
-      ${st === 'frei' ? '✓ Freigegeben – Versand möglich.' + (x.antwort ? ' „' + esc(x.antwort) + '“' : '')
+    const st = x.status, kiOk = x.art === 'forderungen' && x.ki?.erlaubt, kiFehlt = x.art === 'forderungen' && !x.ki && st !== 'frei';
+    h += `<div class="warn" style="${st === 'frei' || kiOk ? 'background:#e8f5e9;color:#1d5e2c' : 'background:#fdecea;color:#8a1c12'}">
+      <b>Thema „${esc(x.thema)}“ ist von ${esc(x.von)} gesperrt</b> (bis ${esc(new Date(x.bis).toLocaleDateString('de-AT'))}; Treffer: ${esc((x.treffer || []).join(', '))})
+      <span class="klein">· ${x.art === 'forderungen' ? 'Aufrufe zu Aktionen sind erlaubt, Forderungen nicht' : 'alles zum Thema braucht eine Freigabe'}</span><br>
+      ${x.art === 'forderungen' && x.ki && st !== 'frei' ? `<span class="klein">Prüfung: ${esc(x.ki.begruendung || '')}${(x.ki.stellen || []).length ? '<br>Beanstandet: ' + x.ki.stellen.map((t) => '„' + esc(t) + '“').join(' · ') : ''}</span><br>` : ''}
+      ${kiFehlt ? '⏳ Die App prüft, ob der Text eigene Forderungen enthält …'
+        : kiOk && st !== 'frei' ? '✓ Keine eigenen Forderungen gefunden – Versand möglich. Ändert sich der Text, prüft die App neu.'
+        : st === 'frei' ? '✓ Freigegeben – Versand möglich.' + (x.antwort ? ' „' + esc(x.antwort) + '“' : '')
         : st === 'offen' ? '⏳ Freigabe angefragt – Versand ist gesperrt, bis ' + esc(x.von) + ' entscheidet.'
         : `${st === 'abgelehnt' ? 'Abgelehnt' + (x.antwort ? ': „' + esc(x.antwort) + '“' : '') + '. ' : 'Versand braucht eine Freigabe. '}
            <input data-sp-kom="${x.id}" placeholder="Kommentar (optional)" style="min-width:220px"> <button data-sp-anfragen="${x.id}">${st === 'abgelehnt' ? 'Erneut anfragen' : 'Freigabe bei ' + esc(x.von) + ' anfragen'}</button>`}</div>`;
@@ -1859,6 +1876,7 @@ function ebenenWeitergabe() {
       return `<div class="zeile" style="border-top:1px solid var(--ln);padding:4px 0"><span>${esc(z.einheit)}</span><span><span class="chip ${c}">${t}</span> <span class="klein">${esc(fristText(z.frist))}</span></span></div>
         ${z.anfrage ? `<div class="klein" style="margin:0 0 6px 12px">Änderungsanfrage: „${esc(z.anfrage)}“</div>` : ''}${z.grund ? `<div class="klein" style="margin:0 0 6px 12px">Grund: „${esc(z.grund)}“</div>` : ''}`; }).join('')}</div>` : ''}
     ${offen.weitergabe ? `<p class="klein" style="margin:0 0 6px">Die Untereinheiten bekommen den Text als Vorlage, setzen ihr Zitat und ihren Lokalbezug ein (die App schreibt das Zitat) und verschicken von ihrem eigenen Postfach an ihren eigenen Verteiler.</p>
+    <div class="klein" style="margin:4px 0"><a href="#" data-wg-alle="1">alle anwählen</a> · <a href="#" data-wg-alle="0">alle abwählen</a></div>
     <div style="display:flex;gap:4px 12px;flex-wrap:wrap;margin:4px 0">${kinder.map((k) => `<label class="klein"><input type="checkbox" data-wg-kind="${k.id}" ${schon.has(k.id) ? 'disabled checked' : 'checked'}> ${esc(k.name)}</label>`).join('')}</div>
     <div class="zeile" style="justify-content:flex-start;gap:6px"><label class="klein">Frist <input type="datetime-local" id="wgFrist" value="${lokal}"></label> <button class="primar" id="wgSenden">Als Vorlage weitergeben</button> <span id="wgStatus" class="klein"></span></div>` : ''}`;
 }
@@ -1880,9 +1898,13 @@ $('entwurf').addEventListener('click', async (e) => {
   if (t.dataset.spAnfragen) {
     const kom = document.querySelector(`[data-sp-kom="${t.dataset.spAnfragen}"]`)?.value || '';
     const { error } = await sb.rpc('sperre_anfragen', { p_sperre: t.dataset.spAnfragen, p_aussendung: offen.a.id, p_kommentar: kom });
-    if (error) alert(error.message); else oeffnen(offen.a.id);
+    if (error) { alert(error.message); return; }
+    const { data: an } = await sb.from('sperre_anfrage').select('id').eq('sperre_id', t.dataset.spAnfragen).eq('aussendung_id', offen.a.id).maybeSingle();
+    if (an) hinweisMail('anfrage', an.id);
+    oeffnen(offen.a.id);
     return;
   }
+  if (t.dataset.wgAlle) { e.preventDefault(); document.querySelectorAll('[data-wg-kind]:not(:disabled)').forEach((c) => { c.checked = t.dataset.wgAlle === '1'; }); return; }
   if (t.id === 'wgSenden') {
     const ziele = [...document.querySelectorAll('[data-wg-kind]:checked:not(:disabled)')].map((c) => c.dataset.wgKind);
     if (!ziele.length) { st('wgStatus', 'Bitte mindestens eine Einheit anhaken.'); return; }
@@ -1890,10 +1912,13 @@ $('entwurf').addEventListener('click', async (e) => {
     const frist = $('wgFrist').value ? new Date($('wgFrist').value).toISOString() : null;
     if (!confirm(`„${offen.a.titel}“ an ${ziele.length} Untereinheit(en) als Vorlage weitergeben?`)) return;
     const { data, error } = await sb.rpc('vorlage_weitergeben', { p_aussendung: offen.a.id, p_ziele: ziele, p_frist: frist });
-    if (error) st('wgStatus', '<span class="fehler">' + esc(error.message) + '</span>'); else oeffnen(offen.a.id);
+    if (error) { st('wgStatus', '<span class="fehler">' + esc(error.message) + '</span>'); return; }
+    hinweisMail('weitergabe', offen.a.id); oeffnen(offen.a.id);
   }
 });
 
+// Benachrichtigungs-Mails (Server verschickt je Ereignis nur einmal; Fehler hier stören die Arbeit nicht)
+function hinweisMail(art, id) { sb.functions.invoke('antrag', { body: { aktion: 'ebenen', art, id } }).catch(() => {}); }
 // Gelber Kasten oben im Redaktionsplan und in den Entwürfen: Vorlagen von oben, Freigabe-Anfragen von unten
 async function ebenenKasten(org) {
   $('ebenenKasten').innerHTML = ''; $('ebenenKasten2').innerHTML = '';
@@ -1916,7 +1941,8 @@ async function ebenenKastenKlick(e) {
     const id = d.saFrei || d.saNein, antwort = e.currentTarget.querySelector(`[data-sa-antwort="${id}"]`)?.value || '';
     if (d.saNein && !antwort && !confirm('Ohne Kommentar ablehnen?')) return;
     const { error } = await sb.rpc('sperre_entscheiden', { p_anfrage: id, p_frei: !!d.saFrei, p_antwort: antwort });
-    if (error) alert(error.message); else ebenenKasten($('einheit').value);
+    if (error) { alert(error.message); return; }
+    hinweisMail('antwort', id); ebenenKasten($('einheit').value);
   }
 }
 $('ebenenKasten').addEventListener('click', ebenenKastenKlick); $('ebenenKasten2').addEventListener('click', ebenenKastenKlick);
@@ -1969,9 +1995,10 @@ async function ebenenLaden(org) {
     <label style="display:block;margin:4px 0 4px 24px" ${r.uebernahme ? '' : 'hidden'}><input type="checkbox" data-eb="eigene_erlaubt" ${r.eigene_erlaubt ? 'checked' : ''}> Untereinheiten dürfen zusätzlich eigene Aussendungen machen</label>
     <label style="display:block;margin:4px 0"><input type="checkbox" data-eb="themensperre" ${r.themensperre ? 'checked' : ''}> <b>Themensperre:</b> Zu gesperrten Themen dürfen Untereinheiten erst nach unserer Freigabe versenden</label>
     ${r.themensperre ? `<div style="margin:6px 0 10px 24px">
-      ${r.sperren.map((x) => `<div class="zeile" style="border-top:1px solid var(--ln);padding:4px 0"><span><b>${esc(x.thema)}</b> · ${esc(x.schlagworte.join(', '))} · bis ${esc(new Date(x.bis).toLocaleDateString('de-AT'))}</span><button data-sp-ende="${x.id}">Beenden</button></div>`).join('') || '<p>Noch keine Themen gesperrt.</p>'}
-      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px"><input id="spThema" placeholder="Thema, z. B. Pensionen"> <input id="spWorte" placeholder="Schlagworte mit Komma: Pension, Pensionsalter, ASVG" style="min-width:300px"> <input id="spBis" type="date" value="${heute.toISOString().slice(0, 10)}"> <button id="spDazu">Sperren</button></div>
-      <p style="margin:4px 0 0">Geprüft wird, ob ein Schlagwort in Titel oder Text vorkommt (auch als Wortteil: „Pension“ trifft „Pensionen“).</p></div>` : ''}
+      ${r.sperren.map((x) => `<div class="zeile" style="border-top:1px solid var(--ln);padding:4px 0"><span><b>${esc(x.thema)}</b> · ${esc(x.schlagworte.join(', '))} · bis ${esc(new Date(x.bis).toLocaleDateString('de-AT'))} · ${x.art === 'alles' ? 'alles gesperrt' : 'nur Forderungen gesperrt'}</span><button data-sp-ende="${x.id}">Beenden</button></div>`).join('') || '<p>Noch keine Themen gesperrt.</p>'}
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px"><input id="spThema" placeholder="Thema, z. B. Pensionen"> <input id="spWorte" placeholder="Schlagworte mit Komma: Pension, Pensionsalter, ASVG" style="min-width:300px"> <input id="spBis" type="date" value="${heute.toISOString().slice(0, 10)}">
+        <select id="spArt"><option value="forderungen">Nur Forderungen sperren – Aufrufe zu Demos/Veranstaltungen gehen durch</option><option value="alles">Alles zum Thema sperren</option></select> <button id="spDazu">Sperren</button></div>
+      <p style="margin:4px 0 0">Zuerst prüft die App, ob ein Schlagwort vorkommt (auch als Wortteil: „Pension“ trifft „Pensionen“). Bei „nur Forderungen“ liest danach die KI den Text: Ankündigung, Motto und Mobilisierung sind erlaubt, eigene Forderungen und Positionierungen nicht – dann braucht es eure Freigabe.</p></div>` : ''}
     <h4 style="margin:12px 0 4px">Stellvertretung</h4>
     <p style="margin:0 0 4px">Angehakte Untereinheiten betreuen wir: Wir schreiben und versenden für sie – von unserem Postfach, solange sie kein eigenes haben, mit ihrer hinterlegten Person als Zitat (sonst unserer).</p>
     <div style="display:flex;gap:4px 14px;flex-wrap:wrap">${r.kinder.map((k) => `<label><input type="checkbox" data-eb-kind="${k.id}" ${k.betreut ? 'checked' : ''}> ${esc(k.name)}${k.personen ? ` <span title="Personen mit eigenem Zugang">(${k.personen} 👤)</span>` : ''}</label>`).join('')}</div>
@@ -1995,7 +2022,7 @@ $('ebInhalt').addEventListener('change', async (e) => {
 $('ebInhalt').addEventListener('click', async (e) => {
   const org = $('einheit').value; let error;
   if (e.target.id === 'spDazu') {
-    ({ error } = await sb.rpc('sperre_setzen', { p_org: org, p_thema: $('spThema').value, p_schlagworte: $('spWorte').value.split(','), p_bis: $('spBis').value }));
+    ({ error } = await sb.rpc('sperre_setzen', { p_org: org, p_thema: $('spThema').value, p_schlagworte: $('spWorte').value.split(','), p_bis: $('spBis').value, p_art: $('spArt').value }));
   } else if (e.target.dataset.spEnde) {
     if (!confirm('Sperre beenden?')) return;
     ({ error } = await sb.rpc('sperre_beenden', { p_sperre: e.target.dataset.spEnde }));
