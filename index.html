@@ -101,14 +101,12 @@
     </section>
     <section id="tab-plan" hidden>
       <div class="hinweis zeile">
-        <span class="klein">Aussendungen und Termine dieser Einheit. Presserelevante Termine schlagen automatisch Einladung und Nachbericht vor.</span>
-        <span style="display:flex;gap:6px;flex-wrap:wrap">
-          <button id="btnTermin">Termin eintragen</button>
-          <button id="btnUpload">Hochladen</button>
-          <button id="btnKalender">Kalender verbinden</button>
-          <button id="btnSheet" hidden>Sheet neu einlesen</button>
-          <button id="btnSheetZurueck" hidden title="Schreibt nur die Spalten Status und Link in die eingelesenen Zeilen">Ins Sheet zurückschreiben</button>
-        </span>
+        <span style="display:flex;gap:6px;flex:1;min-width:320px"><input id="tSchnell" placeholder="Termin in einer Zeile, z. B. „Pizza Comunista 9.1. 12 Uhr Drechslergasse 42“" style="flex:1">
+          <button id="btnTermin" title="Leer lassen und klicken = Formular">Termin eintragen</button></span>
+        <details class="klein"><summary>Erweitert</summary><span style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">
+          <button id="btnUpload">Plan/Termine hochladen (Excel, CSV, .ics)</button>
+          <button id="btnKalender">Kalender-Link verbinden (optional)</button>
+        </span></details>
       </div>
       <form id="formTermin" class="karte" hidden>
         <div class="zeile" style="justify-content:flex-start">
@@ -140,7 +138,12 @@
       <div id="planListe"></div>
     </section>
     <section id="tab-entwuerfe" hidden>
-      <div class="zeile" style="justify-content:flex-end;margin-bottom:8px"><button id="eigenOeffnen">+ Eigene Aussendung einfügen (ohne KI)</button></div>
+      <div class="karte">
+        <h3 style="margin:0 0 4px">Neue Aussendung mit KI</h3>
+        <textarea id="kiMaterial" rows="4" style="width:100%" placeholder="Alles reinwerfen, was ihr habt: Stichworte, eine Einladung, eine Mail, Notizen, einen Link-Text … Die KI schreibt daraus die Aussendung im KPÖ-Stil. Ist es eine Einladung, landet der Termin automatisch im Plan."></textarea>
+        <div class="zeile" style="margin-top:6px"><span class="klein">Zählt als eine Aussendung im KI-Kontingent. Danach wie gewohnt: bearbeiten, „Neu schreiben lassen“, Freigabe, Versand.</span>
+          <span style="display:flex;gap:6px"><button id="eigenOeffnen">Fertigen Text einfügen (ohne KI)</button> <button class="primar" id="kiLos">Aussendung schreiben</button></span></div>
+      </div>
       <div id="eigenKarte" class="karte" hidden>
         <h3 style="margin-top:0">Eigene Aussendung einfügen</h3>
         <p class="klein" style="margin-top:0">Für fertige Texte, die ihr selbst geschrieben habt. Zählt nicht zum KI-Kontingent. Danach geht alles wie gewohnt: bearbeiten, Freigabe, Fotos, Versand.</p>
@@ -278,18 +281,8 @@
         <p class="klein" style="margin:0 0 6px">Nur für Ausnahmen (z. B. Listen mit eigenem Namen wie „Liste Schuh“).</p>
         <div id="svFrei" style="columns:2"></div>
       </div>
-      <div class="karte">
-        <h3 style="margin-top:0">Google Drive</h3>
-        <p class="klein" style="margin-top:0">Optional. Damit liest die App euren Redaktionsplan aus Google Sheets und legt Entwürfe als Google Doc in eurem Drive ab.</p>
-        <div class="zeile" style="justify-content:flex-start;align-items:center"><span id="gStatus" class="klein">…</span>
-          <button id="gVerbinden" class="primar">Mit Google verbinden</button> <button id="gTrennen" hidden>Trennen</button></div>
-        <h4 style="margin:14px 0 6px">Redaktionsplan aus Google Sheets</h4>
-        <div class="zeile" style="justify-content:flex-start"><input id="sUrl" placeholder="Link zum Sheet (https://docs.google.com/spreadsheets/…)" style="flex:1;min-width:280px">
-          <button id="sSpeichern">Speichern und einlesen</button></div>
-        <p class="klein" style="margin:6px 0 0">Ohne Google-Verbindung geht es auch: Sheet auf „Jeder mit dem Link: Betrachter“ stellen. Bestehende Einträge werden nicht doppelt angelegt.</p>
-        <div id="sStatus" class="klein"></div>
-      </div>
-      <form id="formKontakt" class="karte">
+      <div class="karte klein"><b>Rückfragehinweis:</b> kommt automatisch aus der Standard-Signatur (Funktion, Name, Mail, Telefon) – bei GOs pro Bezirk. Ändern unter „Mailvorlage“ → Signatur.</div>
+      <form id="formKontakt" class="karte" hidden>
         <h3 style="margin-top:0">Rückfragehinweis</h3>
         <p class="klein" style="margin-top:0" id="rHinweis">Steht unter jeder Aussendung dieser Einheit.</p>
         <div class="zeile" style="justify-content:flex-start">
@@ -418,6 +411,7 @@ $('radarHg').addEventListener('change', () => { try { localStorage.setItem('rada
 const ART = { aktuell:'Aktuell', aussendung:'Aussendung', pressetermin:'Pressetermin', einladung:'Einladung', nachbericht:'Nachbericht', kampagne:'Kampagne', reportage:'Reportage', meinbezirk:'meinBezirk' };
 const STATUS = { geplant:'geplant', in_arbeit:'in Arbeit', in_freigabe:'in Freigabe', freigegeben:'freigegeben', versendet:'versendet', archiv:'Archiv', verworfen:'verworfen' };
 const TART = { bezirksvertretung:'Bezirksvertretung', gemeinderat:'Gemeinderat/Landtag', veranstaltung:'Veranstaltung', kundgebung:'Kundgebung', pressetermin:'Pressetermin', intern:'intern', sonstiges:'Termin' };
+let planTermine = {};
 const tagText = (d) => d.toLocaleDateString('de-AT', { weekday:'short', day:'2-digit', month:'2-digit' });
 
 async function plan(org) {
@@ -427,10 +421,10 @@ async function plan(org) {
   await sb.rpc('medienecho_suchen', { p_org: org });
   const [p, t, me] = await Promise.all([
     sb.from('plan_eintrag').select('id,datum,titel,art,status,automatisch,termin_id,aussendung_id,medienecho').eq('organisation_id', org).neq('status', 'verworfen').or(`datum.gte.${von},datum.is.null,and(status.eq.versendet,datum.gte.${von21})`).order('datum', { ascending: true, nullsFirst: true }).limit(200),
-    sb.from('termin').select('id,beginn,ganztags,titel,ort,art,presserelevant,quelle').eq('organisation_id', org).gte('beginn', von).order('beginn').limit(200),
+    sb.from('termin').select('id,beginn,ganztags,titel,ort,art,presserelevant,quelle,aussendung_id').eq('organisation_id', org).gte('beginn', von).order('beginn').limit(200),
     sb.from('medienecho').select('id,plan_eintrag_id,url,medium,titel,datum,herkunft,status').eq('organisation_id', org).neq('status', 'abgelehnt').order('datum', { ascending: false })
   ]);
-  planEcho = {}; planZeilen = Object.fromEntries((p.data || []).map((x) => [x.id, x]));
+  planEcho = {}; planZeilen = Object.fromEntries((p.data || []).map((x) => [x.id, x])); planTermine = Object.fromEntries((t.data || []).map((x) => [x.id, x]));
   for (const m of me.data || []) (planEcho[m.plan_eintrag_id] ||= []).push(m);
   if (p.error || t.error) { $('planListe').innerHTML = `<div class="karte fehler">${esc((p.error || t.error).message)}</div>`; return; }
   const zeilen = [
@@ -439,10 +433,10 @@ async function plan(org) {
   ].sort((a, b) => (a.tag ? a.tag.getTime() : -1) - (b.tag ? b.tag.getTime() : -1));
   if (!zeilen.length) { $('planListe').innerHTML = '<div class="leer">Noch nichts im Plan. Termine eintragen, hochladen oder einen Kalender verbinden.</div>'; return; }
   const zeile = ({ typ, tag, x }) => typ === 'termin' ? `
-    <div class="karte zeile" style="border-left:4px solid ${x.presserelevant ? 'var(--rot)' : 'var(--ln)'}">
+    <div class="karte zeile" style="border-left:4px solid var(--ln)">
       <span><b>${tagText(tag)}${x.ganztags ? '' : ' · ' + tag.toLocaleTimeString('de-AT', { hour:'2-digit', minute:'2-digit' })}</b> · ${esc(x.titel)}${x.ort ? ` <span class="klein">· ${esc(x.ort)}</span>` : ''}
-        <br><span class="klein">${esc(TART[x.art])}${x.quelle === 'ics' ? ' · aus dem Kalender' : ''}</span></span>
-      <label class="klein"><input type="checkbox" data-presse="${x.id}" ${x.presserelevant ? 'checked' : ''}> presserelevant</label>
+        <br><span class="klein">Termin · ${esc(TART[x.art])}${x.quelle === 'ics' ? ' · aus dem Kalender' : x.quelle === 'ki' ? ' · aus der Einladung' : ''}</span></span>
+      <span style="display:flex;gap:6px;flex-wrap:wrap">${x.aussendung_id ? `<button data-oeffnen="${x.aussendung_id}">Einladung öffnen</button>` : ''}${tag < new Date() && x.art !== 'intern' ? `<button data-nachbericht="${x.id}" title="Die KI schreibt einen Nachbericht – Fotos danach im Entwurf hinzufügen">Nachbericht schreiben</button>` : ''}<button data-termin-weg="${x.id}" title="Termin löschen">✕</button></span>
     </div>` : `
     <div class="karte">
       <div class="zeile">
@@ -500,7 +494,19 @@ function echoZeigen(id) {
 }
 
 const zeige = (id) => ['formTermin', 'formUpload', 'formKalender'].forEach((f) => $(f).hidden = f !== id ? true : !$(f).hidden);
-$('btnTermin').addEventListener('click', () => zeige('formTermin'));
+$('btnTermin').addEventListener('click', async () => {
+  const zeile = $('tSchnell').value.trim();
+  if (!zeile) { zeige('formTermin'); return; }
+  const k = $('btnTermin'); k.disabled = true; $('planStatus').textContent = 'Lese den Termin …';
+  try {
+    const r = await ki({ aktion: 'termin', wunsch: zeile });
+    const t = r.termin; $('tSchnell').value = '';
+    $('planStatus').textContent = `✓ Termin eingetragen: ${t.titel} · ${new Date(t.datum + 'T12:00:00').toLocaleDateString('de-AT', { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' })}${t.uhrzeit ? ' · ' + t.uhrzeit : ''}${t.ort ? ' · ' + t.ort : ''} – stimmt etwas nicht, einfach im Plan löschen und neu eintragen.`;
+    plan($('einheit').value);
+  } catch (x) { $('planStatus').textContent = 'Nicht geklappt: ' + x.message; }
+  k.disabled = false;
+});
+$('tSchnell').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $('btnTermin').click(); } });
 $('btnUpload').addEventListener('click', () => zeige('formUpload'));
 $('btnKalender').addEventListener('click', () => { zeige('formKalender'); kalenderListe(); });
 document.querySelectorAll('[data-zu]').forEach((b) => b.addEventListener('click', () => $(b.dataset.zu).hidden = true));
@@ -537,6 +543,19 @@ $('planListe').addEventListener('change', async (e) => {
   plan($('einheit').value);
 });
 $('planListe').addEventListener('click', async (e) => {
+  if (e.target.dataset.nachbericht) {
+    const t = planTermine[e.target.dataset.nachbericht]; if (!t) return;
+    let einladung = '';
+    if (t.aussendung_id) { const { data: v } = await sb.from('variante').select('text').eq('aussendung_id', t.aussendung_id).order('gebiet_code', { nullsFirst: true }).limit(1).maybeSingle(); einladung = v?.text || ''; }
+    const wann = new Date(t.beginn).toLocaleString('de-AT', { weekday: 'long', day: 'numeric', month: 'long', ...(t.ganztags ? {} : { hour: '2-digit', minute: '2-digit' }) });
+    schreiben({ wunsch: `NACHBERICHT zu unserer Veranstaltung „${t.titel}“ am ${wann}${t.ort ? ' (' + t.ort + ')' : ''}. Schreib einen kurzen Nachbericht in der Vergangenheit; was nicht bekannt ist (wie viele Leute, Stimmen, Ergebnisse), als [PLATZHALTER]. Bildhinweis vorsehen.${einladung ? '\n\nDIE EINLADUNG DAZU:\n' + einladung : ''}` }, e.target, 'planStatus');
+    return;
+  }
+  if (e.target.dataset.terminWeg) {
+    if (!confirm('Diesen Termin löschen?')) return;
+    const { error } = await sb.from('termin').delete().eq('id', e.target.dataset.terminWeg);
+    $('planStatus').textContent = error ? 'Fehler: ' + error.message : 'Termin gelöscht.'; plan($('einheit').value); return;
+  }
   if (e.target.dataset.verwerfen) {
     await sb.from('plan_eintrag').update({ status: 'verworfen' }).eq('id', e.target.dataset.verwerfen); plan($('einheit').value);
   } else if (e.target.dataset.eigen) {
@@ -768,6 +787,7 @@ async function schreiben(body, knopf, statusId) {
     kontingent($('einheit').value); plan($('einheit').value);
     tabZeigen('entwuerfe'); await entwuerfe($('einheit').value);
     oeffnen(r.aussendung_id, r.hinweise);
+    if (r.termin) $('entwurfStatus').textContent = `✓ Termin „${r.termin.titel}“ am ${new Date(r.termin.datum + 'T12:00:00').toLocaleDateString('de-AT')}${r.termin.uhrzeit ? ', ' + r.termin.uhrzeit : ''} im Redaktionsplan eingetragen.`;
   } catch (err) { $(statusId).textContent = 'Nicht geklappt: ' + err.message; }
   clearInterval(uhr); knopf.disabled = false; knopf.textContent = alt;
 }
@@ -794,6 +814,11 @@ async function eigenFormular(planId, titel) {
   $('eigenKarte').hidden = false; $('eigTitel').focus();
 }
 $('eigenOeffnen').addEventListener('click', () => eigenFormular());
+$('kiLos').addEventListener('click', () => {
+  const m = $('kiMaterial').value.trim();
+  if (m.length < 15) { $('entwurfStatus').textContent = 'Bitte etwas mehr Material eintragen – mindestens ein, zwei Sätze oder Stichworte.'; return; }
+  schreiben({ wunsch: m }, $('kiLos'), 'entwurfStatus').then(() => { if (!$('entwurfStatus').textContent.startsWith('Nicht')) $('kiMaterial').value = ''; });
+});
 $('eigAbbrechen').addEventListener('click', () => { $('eigenKarte').hidden = true; });
 $('eigSpeichern').addEventListener('click', async () => {
   const titel = $('eigTitel').value.trim(), text = $('eigText').value.replace(/\r/g, '').trim();
@@ -812,7 +837,7 @@ $('eigSpeichern').addEventListener('click', async () => {
 let offen = null;   // { a, v, fassungen, zitate, gezeigt }
 async function oeffnen(aussendungId, hinweise) {
   tabZeigen('entwuerfe');
-  const { data: a } = await sb.from('aussendung').select('id,titel,status,doc_url,vorlage_von').eq('id', aussendungId).single();
+  const { data: a } = await sb.from('aussendung').select('id,titel,status,doc_url,vorlage_von,album_url').eq('id', aussendungId).single();
   const { data: vs } = await sb.from('variante').select('id,text,gebiet_code').eq('aussendung_id', aussendungId).order('gebiet_code', { ascending: true, nullsFirst: true });
   if (!a || !vs || !vs.length) { $('entwurfStatus').textContent = 'Entwurf nicht gefunden.'; return; }
   const gewaehlt = typeof hinweise === 'object' && hinweise && hinweise.variante ? hinweise.variante : (offen && offen.a.id === aussendungId ? offen.v.id : null);
@@ -893,7 +918,7 @@ function zeichneEntwurf() {
             ${k.kommentar ? `<div>${esc(k.kommentar)}</div>` : ''}<div class="klein">${esc(k.von || 'ohne Name')}</div>
             <div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:6px">${k.stelle ? `<button data-k-zeigen="${k.id}">Zeigen</button>` : ''}${k.vorschlag ? `<button class="primar" data-k-uebernehmen="${k.id}">Übernehmen</button>` : ''}<button data-k-erledigt="${k.id}">Erledigt</button></div>
           </div>`).join('')}</div></div>`; })()}
-    ${istNeueste ? `<p style="margin:8px 0;display:flex;gap:6px;flex-wrap:wrap">${gesperrt ? '' : '<button id="eSpeichern">Änderungen speichern</button> '}<button id="eKopieren">Text kopieren</button> <button id="eWord">Als Word herunterladen</button> ${a.doc_url ? `<a href="${esc(a.doc_url)}" target="_blank" rel="noopener" style="align-self:center">Google Doc öffnen</a> ` : ''}<button id="eDoc" ${googleVerbunden ? '' : 'hidden'}>${a.doc_url ? 'Neu als Google Doc speichern' : 'In Google Docs speichern'}</button>
+    ${istNeueste ? `<p style="margin:8px 0;display:flex;gap:6px;flex-wrap:wrap">${gesperrt ? '' : '<button id="eSpeichern">Änderungen speichern</button> '}<button id="eKopieren">Text kopieren</button> <button id="eWord">Als Word herunterladen</button>
       ${a.status === 'versendet' ? '<span class="chip ja" style="align-self:center">versendet</span>' : ''} <span id="eStatus" class="klein" style="align-self:center"></span></p>`
       : `<p class="klein">Ältere Fassung, nur zum Nachlesen. <button id="eKopieren">Text kopieren</button> <button id="eWord">Als Word herunterladen</button></p>`}
     ${zitate.length ? `<h4 style="margin:14px 0 6px">Zitate</h4>${zitate.map((q) => `
@@ -917,6 +942,8 @@ function zeichneEntwurf() {
       <input data-foto-credit="${f.id}" value="${esc(f.credit || '')}" placeholder="© KPÖ …" style="width:100%;margin-top:4px">
       <div class="zeile" style="margin-top:4px"><span class="klein">${f.groesse_klein ? Math.round(f.groesse_klein / 1024) + ' KB im Anhang' : ''}</span><a href="#" class="klein" data-foto-weg="${f.id}">entfernen</a></div></div>`).join('')}
       ${offen.fotos.length < 3 ? `<label style="border:1px dashed var(--ln);border-radius:8px;width:220px;min-height:120px;display:flex;align-items:center;justify-content:center;cursor:pointer" class="klein">+ Foto hinzufügen<input id="eFoto" type="file" accept="image/jpeg,image/png,image/webp" multiple hidden></label>` : ''}</div>
+    <div class="zeile" style="justify-content:flex-start;margin-top:8px"><label class="klein">Link zum Fotoalbum (Flickr, Nextcloud …, optional – kommt in die Mail)
+      <input id="eAlbum" value="${esc(a.album_url || '')}" placeholder="https://flickr.com/…" style="min-width:320px"></label></div>
     <span id="eFotoStatus" class="klein"></span>
     ${istNeueste ? `<h4 style="margin:14px 0 6px">Versenden</h4>
     ${offen.versaende.map((s) => `<div class="klein" style="margin:2px 0">${s.status === 'versendet' ? '✓' : s.status === 'laeuft' ? '…' : '⚠'} ${zeit(s.zeit)} an ${s.einzeln ? 'einzelne Adresse(n)' : '„' + esc(s.verteiler?.name || '') + '“'}: ${s.gesendet} von ${s.anzahl} verschickt${s.fehler ? `, <span class="fehler">${s.fehler} fehlgeschlagen</span>` : ''}${s.status === 'laeuft' ? ` <button data-versand-weiter="${s.id}">Fortsetzen</button>` : ''}</div>`).join('')}
@@ -992,6 +1019,13 @@ $('entwurf').addEventListener('change', async (e) => {
       }
       await oeffnen(offen.a.id, { variante: offen.v.id });
     } catch (x) { $('eFotoStatus').innerHTML = '<span class="fehler">' + esc(x.message) + '</span>'; }
+    return;
+  }
+  if (t.id === 'eAlbum') {
+    const url = t.value.trim();
+    if (url && !/^https?:\/\//i.test(url)) { $('eFotoStatus').innerHTML = '<span class="fehler">Bitte einen Link mit https:// eintragen.</span>'; return; }
+    const { error } = await sb.from('aussendung').update({ album_url: url || null }).eq('id', offen.a.id);
+    $('eFotoStatus').innerHTML = error ? '<span class="fehler">' + esc(error.message) + '</span>' : '✓ Album-Link gespeichert'; if (!error) offen.a.album_url = url || null;
     return;
   }
   if (t.dataset.fotoUnterschrift || t.dataset.fotoCredit) {
@@ -1137,14 +1171,6 @@ $('entwurf').addEventListener('click', async (e) => {
     return;
   }
   if (t.id === 'eWord') { wordDatei($('eTitel').value, $('eText').value); return; }
-  if (t.id === 'eDoc') {
-    t.disabled = true; t.textContent = 'Speichert …';
-    try {
-      const r = await googleAufruf({ aktion: 'doc', titel: $('eTitel').value, text: $('eText').value, html: pressHtml($('eTitel').value, $('eText').value, true), aussendung_id: offen.a.id });
-      window.open(r.url, '_blank'); oeffnen(offen.a.id);
-    } catch (err) { $('eStatus').textContent = 'Nicht geklappt: ' + err.message; t.disabled = false; t.textContent = 'In Google Docs speichern'; }
-    return;
-  }
   if (t.id === 'eFrei') {
     if ($('eText').value !== offen.v.text) { $('eStatus').textContent = 'Bitte zuerst „Änderungen speichern“.'; return; }
     const { error } = await sb.from('aussendung').update({ status: 'freigegeben' }).eq('id', offen.a.id);
@@ -1180,78 +1206,7 @@ $('entwurf').addEventListener('click', async (e) => {
   }
 });
 
-// ---------- Google ----------
-let googleVerbunden = false;
-async function googleAufruf(body) {
-  const { data, error } = await sb.functions.invoke('google', { body: { org: $('einheit').value, ...body } });
-  if (error) { let m = error.message; try { m = (await error.context.json()).fehler; } catch {} throw new Error(m); }
-  return data;
-}
-async function googleStatus(org) {
-  const [{ data: s }, { data: q }] = await Promise.all([sb.rpc('google_status', { p_org: org }), sb.from('sheet_quelle').select('url,zuletzt_gelesen,letzter_fehler').eq('organisation_id', org).maybeSingle()]);
-  googleVerbunden = !!s?.verbunden;
-  $('gStatus').textContent = googleVerbunden ? `Verbunden mit ${s.email || 'Google'}` : 'Nicht verbunden';
-  $('gVerbinden').textContent = googleVerbunden ? 'Neu verbinden' : 'Mit Google verbinden';
-  $('gTrennen').hidden = !googleVerbunden;
-  $('sUrl').value = q?.url || '';
-  $('btnSheet').hidden = !q;
-  $('btnSheetZurueck').hidden = !(q && googleVerbunden);
-  $('sStatus').textContent = q ? (q.letzter_fehler ? 'Letzter Fehler: ' + q.letzter_fehler : q.zuletzt_gelesen ? 'Zuletzt eingelesen ' + zeit(q.zuletzt_gelesen) : '') : '';
-}
-$('gVerbinden').addEventListener('click', async () => {
-  const fenster = window.open('', '_blank');
-  try { const r = await googleAufruf({ aktion: 'start' }); fenster.location = r.url; $('gStatus').textContent = 'Im neuen Fenster bei Google zustimmen, dann hier auf „Status prüfen“ …'; $('gTrennen').hidden = false; $('gTrennen').textContent = 'Status prüfen'; $('gTrennen').dataset.pruefen = '1'; }
-  catch (err) { fenster.close(); $('gStatus').textContent = 'Nicht geklappt: ' + err.message; }
-});
-$('gTrennen').addEventListener('click', async () => {
-  if ($('gTrennen').dataset.pruefen) { delete $('gTrennen').dataset.pruefen; $('gTrennen').textContent = 'Trennen'; return googleStatus($('einheit').value); }
-  if (!confirm('Google-Verbindung dieser Einheit trennen?')) return;
-  await sb.rpc('google_trennen', { p_org: $('einheit').value }); googleStatus($('einheit').value);
-});
-async function sheetEinlesen(org, url, statusId) {
-  $(statusId).textContent = 'Lese das Sheet …';
-  try {
-    const r = await googleAufruf({ aktion: 'sheet', url });
-    let matrix = r.zeilen;
-    if (!matrix) { const XLSX = await import('https://cdn.jsdelivr.net/npm/xlsx@0.18.5/+esm'); const wb = XLSX.read(r.csv, { type: 'string', raw: true }); matrix = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: '' }); }
-    const k = Math.max(0, matrix.findIndex((z) => z.some((c) => /^(datum|date)$/i.test(String(c).trim()))));
-    const zeilen = matrix.slice(k + 1).map((z, j) => ({ ...Object.fromEntries(matrix[k].map((h, i) => [String(h), z[i] ?? ''])), __zeile: k + j + 2 }));
-    const eintraege = zeilen.map((z) => { const d = excelDatum(spalte(z, 'datum')); const titel = String(spalte(z, 'aussendung', 'titel', 'thema') || '').trim();
-      return titel ? { datum: d ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` : '', titel,
-        art: String(spalte(z, 'art') || ''), status: String(spalte(z, 'status') || ''), wer: String(spalte(z, 'wer') || ''), notiz: String(spalte(z, 'notiz') || ''),
-        medienecho: String(spalte(z, 'medienecho') || ''), medium: String(spalte(z, 'welches medium', 'zum artikel', 'clipping') || ''), zeile: z.__zeile } : null; }).filter(Boolean);
-    const { data, error } = await sb.rpc('plan_import', { p_org: org, p_eintraege: eintraege });
-    if (error) throw new Error(error.message);
-    await sb.from('sheet_quelle').update({ zuletzt_gelesen: new Date().toISOString(), letzter_fehler: null, weg: r.weg }).eq('organisation_id', org);
-    $(statusId).textContent = `${eintraege.length} Zeilen gelesen (${r.weg === 'google' ? 'über Google' : 'über den Link'}), ${data.neu} neu im Plan.`;
-    plan(org);
-  } catch (err) {
-    await sb.from('sheet_quelle').update({ letzter_fehler: err.message }).eq('organisation_id', org);
-    $(statusId).textContent = 'Nicht geklappt: ' + err.message;
-  }
-}
-$('sSpeichern').addEventListener('click', async () => {
-  const org = $('einheit').value, url = $('sUrl').value.trim();
-  if (!/^https:\/\/docs\.google\.com\/spreadsheets\/d\//.test(url)) { $('sStatus').textContent = 'Bitte den Link aus der Adresszeile des Sheets einfügen.'; return; }
-  const { error } = await sb.from('sheet_quelle').upsert({ organisation_id: org, url });
-  if (error) { $('sStatus').textContent = 'Fehler: ' + error.message; return; }
-  $('btnSheet').hidden = false;
-  sheetEinlesen(org, url, 'sStatus');
-});
-$('btnSheetZurueck').addEventListener('click', async () => {
-  const org = $('einheit').value;
-  const { data: q } = await sb.from('sheet_quelle').select('url').eq('organisation_id', org).maybeSingle();
-  if (!q || !confirm('Status, Doc-Links und Medienecho in die eingelesenen Zeilen des Sheets schreiben? Bestehende Einträge in der Medium-Spalte bleiben erhalten, neue Funde kommen dazu. Andere Spalten bleiben unverändert.')) return;
-  $('planStatus').textContent = 'Schreibe ins Sheet …';
-  try { const r = await googleAufruf({ aktion: 'zurueck', url: q.url }); $('planStatus').textContent = r.zellen ? `${r.zellen} Zellen im Sheet aktualisiert.` : 'Nichts zu aktualisieren (noch keine Entwürfe zu eingelesenen Zeilen).'; }
-  catch (err) { $('planStatus').textContent = 'Nicht geklappt: ' + err.message; }
-});
-$('btnSheet').addEventListener('click', async () => {
-  const org = $('einheit').value;
-  const { data: q } = await sb.from('sheet_quelle').select('url').eq('organisation_id', org).maybeSingle();
-  if (q) sheetEinlesen(org, q.url, 'planStatus');
-});
-
+let googleVerbunden = false;   // Google-Anbindung ausgebaut
 // ---------- Formatierte Fassung (Kopieren mit Formatierung, Google Docs, Freigabe-Seite) ----------
 const FREIGABE_BASIS = (location.protocol.startsWith('http') ? location.origin : 'https://presse.tommunicate.com') + '/freigabe.html';
 // Aufbau einer KPÖ-Aussendung wie in den Vorlagen (Google Doc „PA Pizza Comunista“):
@@ -2124,7 +2079,6 @@ async function einstellungen(org) {
   ]);
   $('formStil').hidden = o?.ebene !== 'bund';
   quellen(org);
-  googleStatus(org);
   $('rName').value = h.data?.rueckfrage_name || ''; $('rFunk').value = h.data?.rueckfrage_funktion || '';
   $('rMail').value = h.data?.rueckfrage_mail || ''; $('rTel').value = h.data?.rueckfrage_telefon || '';
   const gb = (og.data || []).map((g) => g.gebiet_code);
