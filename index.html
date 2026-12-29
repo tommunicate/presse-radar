@@ -1530,7 +1530,7 @@ function poolZeichnen() {
   const intern = d.kandidaten.filter((x) => x.intern && x.ok).map((x) => zeile(x.kontakt_id, false)).join('');
   const rest = d.kandidaten.filter((x) => x.ok && !x.intern && !gezeigt.has(x.kontakt_id));
   const nicht = d.kandidaten.filter((x) => !x.ok);
-  $('ePool').innerHTML = `${v.einschaetzung ? `<p class="klein" style="margin:0 0 4px">🤖 ${esc(v.einschaetzung)}</p>` : ''}
+  $('ePool').innerHTML = `${d.ki_fehlt ? `<div class="warn" style="background:#fff3cd;color:#7a5b00;margin:0 0 6px">Die KI ist gerade nicht erreichbar – das ist eine <b>Vorauswahl nach festen Regeln</b> (euer Gebiet, euer Land, ⭐, „nimmt Lokales“). Bitte kurz drüberschauen. <a href="#" data-pool-neu>KI nochmal versuchen</a></div>` : ''}${v.einschaetzung ? `<p class="klein" style="margin:0 0 4px">🤖 ${esc(v.einschaetzung)}</p>` : ''}
     ${gruppe('Kern', '– bringen das sicher', kern)}${gruppe('Empfohlen', '– gute Chance', empf)}${gruppe('Grenzfälle', '– nur wenn ihr wollt', grenz, false)}
     ${gruppe('Partei intern', '– KPÖ-Medien und -Leute', intern, false)}
     <details style="margin:6px 0"><summary class="klein">Weitere aus dem Pool hinzufügen (${rest.length})</summary>
@@ -2110,7 +2110,7 @@ async function kiBoxZeichnen() {
   if (mkBund === null) { const [a, b] = await Promise.all([sb.rpc('ist_bund_admin'), sb.rpc('ist_super_admin')]); mkBund = !!(a.data || b.data); }
   if (!mkBund) { $('mkKi').innerHTML = ''; return; }
   const offen0 = mkDaten.filter((k) => !k.ki_eingeteilt_am && !k.intern && k.aktiv).length, vor = mkDaten.filter((k) => k.ki_aussortieren && k.aktiv);
-  $('mkKi').innerHTML = (offen0 ? `<div class="warn" style="background:#eef6ff;color:#123"><b>${offen0} Kontakte noch nicht eingeteilt.</b> Die KI ordnet sie nach Reichweite und Bundesland und markiert Unpassendes – gelöscht wird nichts. <button class="primar" data-mk-ki>Jetzt einteilen</button> <span id="mkKiStatus" class="klein"></span></div>` : '') +
+  $('mkKi').innerHTML = (offen0 ? `<div class="warn" style="background:#eef6ff;color:#123"><b>${offen0} Kontakte noch nicht eingeteilt.</b> Die KI ordnet sie nach Reichweite und Bundesland und markiert Unpassendes – gelöscht wird nichts. Das läuft alle 15 Minuten von selbst im Hintergrund; mit dem Knopf geht's sofort. <button class="primar" data-mk-ki>Jetzt einteilen</button> <span id="mkKiStatus" class="klein"></span></div>` : '') +
     (vor.length ? `<div class="warn"><b>Die KI würde ${vor.length} Kontakte aussortieren</b> – bitte entscheiden:${vor.map((k) => `<div class="zeile klein" style="border-top:1px solid var(--ln);padding:3px 0"><span><b>${esc(k.medium || '')}</b> ${esc(k.email)} – <i>${esc(k.ki_aussortieren)}</i></span><span><button data-ki-ja="${k.id}">Aussortieren</button> <button data-ki-nein="${k.id}">Behalten</button></span></div>`).join('')}</div>` : '');
 }
 $('mkKi').addEventListener('click', async (e) => {
