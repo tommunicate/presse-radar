@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Aussendungen abbestellen – KPÖ</title>
+<style>
+  body { font-family: Arial, sans-serif; background: #f6f4f1; color: #222; margin: 0; padding: 32px 16px; }
+  .karte { max-width: 520px; margin: 0 auto; background: #fff; border-radius: 12px; padding: 24px 26px; box-shadow: 0 1px 4px rgba(0,0,0,.08); border-top: 4px solid #ae1917; }
+  h1 { font-size: 20px; margin: 0 0 8px; color: #ae1917; }
+  p { line-height: 1.5; }
+  label { display: block; border: 1px solid #ddd; border-radius: 8px; padding: 10px 12px; margin: 8px 0; cursor: pointer; }
+  button { background: #ae1917; color: #fff; border: 0; border-radius: 8px; padding: 10px 18px; font-size: 15px; cursor: pointer; margin-top: 8px; }
+  .klein { font-size: 13px; color: #666; }
+  a { color: #ae1917; }
+</style>
+</head>
+<body>
+<div class="karte" id="k">Lädt …</div>
+<script>
+const URL_ = 'https://jxigkyyfuruwzljybvcy.supabase.co/rest/v1/rpc/';
+const KEY = 'sb_publishable_eaeAJIQ0zhpZtiVWSPRJ5A_qhAo0T5b';
+const q = new URLSearchParams(location.search), t = q.get('t'), o = q.get('o') || null;
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const rpc = async (f, b) => { const r = await fetch(URL_ + f, { method: 'POST', headers: { apikey: KEY, 'Content-Type': 'application/json' }, body: JSON.stringify(b) }); const j = await r.json().catch(() => null); if (!r.ok) throw new Error(j?.message || 'Fehler'); return j; };
+const k = document.getElementById('k');
+async function zeigen() {
+  if (!t) { k.innerHTML = '<h1>Link unvollständig</h1><p>Bitte den Link aus der Mail vollständig öffnen.</p>'; return; }
+  let i; try { i = await rpc('abmelden_info', { p_token: t, p_org: o }); } catch { i = null; }
+  if (!i) { k.innerHTML = '<h1>Link ungültig</h1><p>Dieser Abmelde-Link ist nicht (mehr) gültig. Schreiben Sie uns gern formlos zurück, wir tragen Sie aus.</p>'; return; }
+  if (i.global) { k.innerHTML = `<h1>Sie sind abgemeldet</h1><p>${esc(i.email)} bekommt keine Aussendungen der KPÖ mehr.</p><p class="klein">Versehentlich? <a href="#" id="wieder">Wieder anmelden</a></p>`; return; }
+  k.innerHTML = `<h1>Aussendungen abbestellen</h1><p>Für ${esc(i.email)}:</p>
+    <label><input type="radio" name="u" value="alles" checked> Keine Aussendungen mehr von der <b>gesamten KPÖ</b></label>
+    ${i.einheit ? `<label><input type="radio" name="u" value="einheit"> Nur keine Aussendungen mehr von <b>${esc(i.einheit)}</b>${i.einheit_ab ? ' (bereits abbestellt)' : ''}</label>` : ''}
+    <button id="los">Abbestellen</button>
+    <p class="klein">Es werden keine weiteren Daten erhoben. Rückfragen: einfach auf die Aussendung antworten.</p>`;
+}
+k.addEventListener('click', async (e) => {
+  if (e.target.id === 'los') {
+    const u = document.querySelector('input[name=u]:checked').value;
+    try { await rpc('abmelden_link', { p_token: t, p_org: o, p_umfang: u }); k.innerHTML = `<h1>Erledigt</h1><p>${u === 'alles' ? 'Sie bekommen keine Aussendungen der KPÖ mehr.' : 'Sie bekommen von dieser Einheit keine Aussendungen mehr.'}</p><p class="klein">Versehentlich? <a href="#" id="wieder">Wieder anmelden</a></p>`; }
+    catch (x) { k.insertAdjacentHTML('beforeend', `<p style="color:#ae1917">${esc(x.message)}</p>`); }
+  }
+  if (e.target.id === 'wieder') {
+    e.preventDefault();
+    try { await rpc('abmelden_link', { p_token: t, p_org: o, p_umfang: 'wieder' }); k.innerHTML = '<h1>Wieder angemeldet</h1><p>Sie bekommen wieder Aussendungen der KPÖ.</p>'; } catch (x) { alert(x.message); }
+  }
+});
+zeigen();
+</script>
+</body>
+</html>
