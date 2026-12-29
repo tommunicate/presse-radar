@@ -391,6 +391,10 @@ async function kontingent(org) {
   $('radarJetzt').title = gesperrt ? 'wieder möglich ab ' + ab.toLocaleTimeString('de-AT', { hour:'2-digit', minute:'2-digit' }) : '';
 }
 
+const RFELD = (t) => { t = String(t || '').toLowerCase();
+  return /wohn|miet/.test(t) ? 'Wohnen' : /teuer|preis|energie/.test(t) ? 'Teuerung' : /arbeit|lohn|streik|kv/.test(t) ? 'Arbeit' : /gesund|pflege|spital/.test(t) ? 'Gesundheit & Pflege'
+    : /sozial|pension|armut/.test(t) ? 'Soziales' : /politik und geld|budget|geld/.test(t) ? 'Politik & Geld' : /solidar|frieden|neutral/.test(t) ? 'Frieden & Solidarität' : 'Anderes'; };
+const punkte = (n) => `<span title="Pressechance ${n} von 5" style="color:var(--rot,#c00);letter-spacing:1px">${'●'.repeat(n)}<span style="color:var(--ln)">${'●'.repeat(5 - n)}</span></span>`;
 async function radar(org) {
   $('radarListe').innerHTML = '<div class="leer">Lädt …</div>';
   const [{ data, error }, { data: sperrenR }] = await Promise.all([sb.rpc('radar_fuer', { p_org: org, p_tage: 3 }), sb.rpc('sperren_aktiv', { p_org: org })]);
@@ -398,28 +402,41 @@ async function radar(org) {
   if (error) { $('radarListe').innerHTML = `<div class="karte fehler">${esc(error.message)}</div>`; return; }
   let hg = false; try { hg = localStorage.getItem('radarHg') === '1'; } catch {}
   $('radarHg').checked = hg;
-  const liste = data.filter((m) => hg || m.relevant === 'ja');
-  if (!liste.length) { $('radarListe').innerHTML = `<div class="leer">${data.length ? 'Keine relevanten Meldungen in den letzten 3 Tagen. „auch Hintergrund“ zeigt ' + data.length + ' weitere.' : 'Noch keine Meldungen für diese Einheit. Der nächste Lauf füllt die Liste.'}</div>`; return; }
-  const tagVon = (m) => { const d = new Date(m.datum || m.eingang); d.setHours(0, 0, 0, 0); return d; };
-  const heute0 = new Date(); heute0.setHours(0, 0, 0, 0);
-  const tagName = (d) => { const diff = Math.round((heute0 - d) / 864e5); return diff <= 0 ? 'Heute' : diff === 1 ? 'Gestern' : d.toLocaleDateString('de-AT', { weekday: 'long', day: '2-digit', month: '2-digit' }); };
-  let letzter = '';
-  $('radarListe').innerHTML = liste.map((m) => {
-    const tn = tagName(tagVon(m)), kopf = tn !== letzter ? `<h3 style="margin:16px 0 6px;font-size:15px">${tn}</h3>` : ''; letzter = tn;
-    return kopf + `
+  const wert = (m) => m.bewertung != null && m.bewertung > 0 ? m.bewertung : m.relevant === 'ja' ? 3 : 2;
+  // Gleiche Geschichte = ein Thema; ohne Geschichte nach Titelanfang bündeln
+  const schl = (m) => m.geschichte ? 'g:' + m.geschichte.toLowerCase() : 't:' + m.titel.toLowerCase().replace(/[^a-zäöüß0-9 ]/g, '').split(' ').filter((w) => w.length > 3).slice(0, 4).join(' ');
+  const gruppen = new Map();
+  for (const m of data) { const k = schl(m); if (!gruppen.has(k)) gruppen.set(k, []); gruppen.get(k).push(m); }
+  let themen = [...gruppen.values()].map((ms) => {
+    ms.sort((a, b) => wert(b) - wert(a) || new Date(b.datum || b.eingang) - new Date(a.datum || a.eingang));
+    const top = ms[0], w = Math.max(...ms.map(wert)), wie = ms.some((m) => m.wie === 'Ort') ? 'Ort' : ms.some((m) => m.wie === 'Region') ? 'Region' : ms.every((m) => m.wie === 'sonst') ? 'sonst' : null;
+    return { ms, top, w, wie, titel: top.geschichte || top.titel, feld: RFELD(top.thema), neu: Math.max(...ms.map((m) => +new Date(m.datum || m.eingang))), winkel: ms.find((m) => m.winkel)?.winkel };
+  }).sort((a, b) => b.w - a.w || (a.wie === 'sonst') - (b.wie === 'sonst') || b.ms.length - a.ms.length || b.neu - a.neu);
+  const versteckt = themen.filter((t) => t.w <= 2).length;
+  if (!hg) themen = themen.filter((t) => t.w >= 3);
+  if (!themen.length) { $('radarListe').innerHTML = `<div class="leer">${data.length ? 'Keine starken Themen in den letzten 3 Tagen. „auch Hintergrund“ zeigt ' + versteckt + ' weitere.' : 'Noch keine Meldungen für diese Einheit. Der nächste Lauf füllt die Liste.'}</div>`; return; }
+  const karte = (t) => { const sp = sperreVon(t.top); return `
     <article class="karte">
       <div class="zeile">
         <div style="flex:1;min-width:260px">
-          <span class="chip ${m.relevant === 'ja' ? 'ja' : 'hg'}">${m.relevant === 'ja' ? 'Relevant' : 'Hintergrund'}</span>
-          ${m.wie ? `<span class="chip hg">${esc(m.wie)}</span>` : ''}
-          ${(() => { const sp = sperreVon(m); return sp ? `<span class="chip" style="background:#fdecea;color:#8a1c12" title="${sp.art === 'alles' ? 'Versand nur nach Freigabe' : 'Aufrufe zu eigenen Aktionen gehen durch, Forderungen brauchen eine Freigabe'}">🔒 ${esc(sp.thema)} – gesperrt von ${esc(sp.von)}</span>` : ''; })()}
-          <h3 style="margin:6px 0 4px;font-size:16px"><a href="${esc(m.url)}" target="_blank" rel="noopener">${esc(m.titel)}</a></h3>
-          <div class="klein">${esc(m.quelle)} · ${zeit(m.datum || m.eingang)}${m.gebiete.length ? ' · ' + m.gebiete.map((c) => esc(gebietName[c] || c)).join(', ') : ''}${m.thema ? ' · ' + esc(m.thema) : ''}</div>
-          ${m.begruendung ? `<p style="margin:8px 0 0">${esc(m.begruendung)}</p>` : ''}
+          ${punkte(t.w)} <span class="chip hg">${esc(t.feld)}</span>${t.wie && t.wie !== 'sonst' ? ` <span class="chip ja">${t.wie === 'Ort' ? 'bei euch' : 'eure Region'}</span>` : ''}${t.ms.length > 1 ? ` <span class="chip hg">${t.ms.length} Meldungen</span>` : ''}
+          ${sp ? `<span class="chip" style="background:#fdecea;color:#8a1c12">🔒 ${esc(sp.thema)} – ${esc(sp.von)}</span>` : ''}
+          <h3 style="margin:6px 0 4px;font-size:16px">${t.top.geschichte ? esc(t.titel) : `<a href="${esc(t.top.url)}" target="_blank" rel="noopener">${esc(t.titel)}</a>`}</h3>
+          ${t.winkel ? `<p style="margin:4px 0"><b>KPÖ-Winkel:</b> ${esc(t.winkel)}</p>` : t.top.begruendung ? `<p class="klein" style="margin:4px 0">${esc(t.top.begruendung)}</p>` : ''}
+          <div class="klein">${t.ms.slice(0, 3).map((m) => `<div>· <a href="${esc(m.url)}" target="_blank" rel="noopener">${esc(m.titel)}</a> – ${esc(m.quelle || '')}, ${zeit(m.datum || m.eingang)}${m.gebiete.length ? ' · ' + m.gebiete.map((c) => esc(gebietName[c] || c)).join(', ') : ''}</div>`).join('')}
+            ${t.ms.length > 3 ? `<details><summary>${t.ms.length - 3} weitere Quellen</summary>${t.ms.slice(3).map((m) => `<div>· <a href="${esc(m.url)}" target="_blank" rel="noopener">${esc(m.titel)}</a> – ${esc(m.quelle || '')}, ${zeit(m.datum || m.eingang)}</div>`).join('')}</details>` : ''}</div>
         </div>
-        <div><button class="primar" data-schreiben="${m.id}">Aussendung schreiben</button></div>
+        <div><button class="primar" data-schreiben="${t.top.id}">Aussendung schreiben</button></div>
       </div>
-    </article>`; }).join('');
+    </article>`; };
+  const eigen = themen.filter((t) => t.wie !== 'sonst'), sonst = themen.filter((t) => t.wie === 'sonst');
+  const top = eigen.filter((t) => t.w >= 4), rest = eigen.filter((t) => t.w < 4);
+  const felder = [...new Set(rest.map((t) => t.feld))];
+  $('radarListe').innerHTML =
+    (top.length ? `<h3 style="margin:12px 0 6px;font-size:15px">🔥 Top-Themen <span class="klein">(${top.length})</span></h3>${top.map(karte).join('')}` : '<p class="klein">Heute kein Top-Thema (4–5 Punkte) für euch.</p>') +
+    felder.map((f) => { const ts = rest.filter((t) => t.feld === f); return `<details ${top.length < 3 ? 'open' : ''} style="margin:10px 0"><summary style="font-weight:600;cursor:pointer">${esc(f)} <span class="klein">(${ts.length})</span></summary>${ts.map(karte).join('')}</details>`; }).join('') +
+    (sonst.length ? `<details style="margin:14px 0"><summary style="font-weight:600;cursor:pointer">Was sonst bewegt – Land & bundesweit <span class="klein">(${sonst.length})</span></summary><p class="klein">Starke Themen ohne direkten Bezug zu eurem Gebiet – oft lohnt ein Lokalbezug.</p>${sonst.map(karte).join('')}</details>` : '') +
+    (!hg && versteckt ? `<p class="klein">${versteckt} schwächere Themen ausgeblendet – „auch Hintergrund“ zeigt sie.</p>` : '');
 }
 $('radarHg').addEventListener('change', () => { try { localStorage.setItem('radarHg', $('radarHg').checked ? '1' : '0'); } catch {} radar($('einheit').value); });
 
