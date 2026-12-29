@@ -435,7 +435,7 @@ async function plan(org) {
   const zeile = ({ typ, tag, x }) => typ === 'termin' ? `
     <div class="karte zeile" style="border-left:4px solid var(--ln)">
       <span><b>${tagText(tag)}${x.ganztags ? '' : ' · ' + tag.toLocaleTimeString('de-AT', { hour:'2-digit', minute:'2-digit' })}</b> · ${esc(x.titel)}${x.ort ? ` <span class="klein">· ${esc(x.ort)}</span>` : ''}
-        <br><span class="klein">Termin · ${esc(TART[x.art])}${x.quelle === 'ics' ? ' · aus dem Kalender' : x.quelle === 'ki' ? ' · aus der Einladung' : ''}</span></span>
+        <br><span class="klein">${x.art === 'sonstiges' ? 'Termin' : 'Termin · ' + esc(TART[x.art])}${x.quelle === 'ics' ? ' · aus dem Kalender' : x.quelle === 'ki' ? ' · aus der Einladung' : ''}</span></span>
       <span style="display:flex;gap:6px;flex-wrap:wrap">${x.aussendung_id ? `<button data-oeffnen="${x.aussendung_id}">Einladung öffnen</button>` : ''}${tag < new Date() && x.art !== 'intern' ? `<button data-nachbericht="${x.id}" title="Die KI schreibt einen Nachbericht – Fotos danach im Entwurf hinzufügen">Nachbericht schreiben</button>` : ''}<button data-termin-weg="${x.id}" title="Termin löschen">✕</button></span>
     </div>` : `
     <div class="karte">
