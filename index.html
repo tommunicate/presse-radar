@@ -836,6 +836,7 @@ async function oeffnen(aussendungId, hinweise) {
     sb.rpc('sperren_fuer', { p_aussendung: a.id }), a.vorlage_von ? sb.rpc('vorlage_info', { p_aussendung: a.id }) : Promise.resolve({ data: null }),
     sb.rpc('betreut_von', { p_org: $('einheit').value }), sb.rpc('vorlage_status', { p_aussendung: a.id }),
     sb.from('ebene_regel').select('uebernahme').eq('eltern_id', $('einheit').value).maybeSingle()]);
+  const { data: ebk } = await sb.rpc('ebenen_kontext', { p_aussendung: a.id });
   let pfsE = pfs, mvsE = mvs, sigsE = sigs, vertreten = false;
   if (eltern && !(pfs || []).length) {   // Stellvertretung: Postfach, Mailvorlage und Signatur der betreuenden Einheit
     vertreten = true;
@@ -845,10 +846,15 @@ async function oeffnen(aussendungId, hinweise) {
   const pf = (pfsE || []).find((x) => gb && x.gebiet === gb) || (pfsE || []).find((x) => x.gebiet === '') || null;
   const mvText = ((mvsE || []).find((x) => gb && x.gebiet === gb)?.text) || ((mvsE || []).find((x) => x.gebiet === '')?.text) || '';
   const { data: links } = await sb.from('freigabe_link').select('token,empfaenger,erstellt_am,entscheidung,kommentar,beantwortet_am,freigabe_kommentar(id,stelle,kommentar,vorschlag,von,erstellt_am,erledigt)').eq('variante_id', v.id).order('erstellt_am');
-  offen = { a, v, vs, gebiete: (og || []).map((g) => g.gebiet_code), fassungen: f.data || [], zitate: z.data || [], frei: Math.max(0, 2 - (n.count || 0)), links: links || [], verteiler: (vts || []).map((x) => ({ ...x, anzahl: x.kontakt?.[0]?.count || 0 })), versaende: vss || [], postfach: pf, vorlageText: mvText, signaturen: (sigsE || []).filter((s) => s.gebiet === gb || (s.gebiet === '' && !(sigsE || []).some((x) => gb && x.gebiet === gb))), fotos: fotos || [], sperren: sperren || [], vinfo, vertreten, vstatus: vstatus || [], weitergabe: !!regel?.uebernahme && !a.vorlage_von && einheiten.some((x) => x.eltern_id === $('einheit').value), hinweise: hinweise || (offen && offen.a.id === aussendungId ? offen.hinweise : null) };
+  offen = { a, v, vs, gebiete: (og || []).map((g) => g.gebiet_code), fassungen: f.data || [], zitate: z.data || [], frei: Math.max(0, 2 - (n.count || 0)), links: links || [], verteiler: (vts || []).map((x) => ({ ...x, anzahl: x.kontakt?.[0]?.count || 0 })), versaende: vss || [], postfach: pf, vorlageText: mvText, signaturen: (sigsE || []).filter((s) => s.gebiet === gb || (s.gebiet === '' && !(sigsE || []).some((x) => gb && x.gebiet === gb))), fotos: fotos || [], sperren: sperren || [], vinfo, vertreten, vstatus: vstatus || [], ebk: ebk || { noetig: false }, weitergabe: !!regel?.uebernahme && !a.vorlage_von && einheiten.some((x) => x.eltern_id === $('einheit').value), hinweise: hinweise || (offen && offen.a.id === aussendungId ? offen.hinweise : null) };
   offen.gezeigt = offen.fassungen.length ? offen.fassungen[offen.fassungen.length - 1].nr : null;
   if (vinfo?.ziel) offen.vkontext = (await sb.rpc('vorlage_kontext', { p_ziel: vinfo.ziel })).data;
   zeichneEntwurf();
+  if (offen.ebk.noetig && !offen.ebk.pruefung && !offen.ebGeprueft) {
+    const id = offen.a.id; offen.ebGeprueft = true;
+    try { await ki({ aktion: 'ebenen_pruefen', aussendung_id: id }); } catch (x) { offen.ebFehler = x.message; }
+    if (offen?.a.id === id) { offen.ebk = (await sb.rpc('ebenen_kontext', { p_aussendung: id })).data || offen.ebk; offen.ebGeprueft = true; zeichneEntwurf(); }
+  }
   if (offen.sperren.some((x) => x.art === 'forderungen' && !x.ki && x.status !== 'frei') && !offen.geprueft) {
     const id = offen.a.id;
     try { await ki({ aktion: 'sperre_pruefen', aussendung_id: id }); } catch (x) { $('entwurfStatus').textContent = 'Prüfung der Themensperre nicht möglich: ' + x.message; return; }
@@ -861,7 +867,8 @@ function zeichneEntwurf() {
   const gesperrt = !!a.vorlage_von;   // übernommene Vorlage: Text gesperrt, nur Zitat und Lokalbezug
   const sperreOffen = offen.sperren.filter((x) => x.status !== 'frei' && !(x.art === 'forderungen' && x.ki?.erlaubt));
   const zitatOffen = zitate.some((q) => q.freigegeben !== 'ja');
-  const sendeSperre = sperreOffen.length ? 'Thema gesperrt – erst Freigabe anfragen (oben)' : zitatOffen ? 'Erst alle Zitate freigeben (unten bei „Zitate“)' : '';
+  const ebOffen = offen.ebk.noetig && !offen.ebk.pruefung?.passt;
+  const sendeSperre = ebOffen ? (offen.ebk.pruefung ? 'Passt noch nicht zur Ebene – siehe oben' : 'Ebenen-Prüfung läuft …') : sperreOffen.length ? 'Thema gesperrt – erst Freigabe anfragen (oben)' : zitatOffen ? 'Erst alle Zitate freigeben (unten bei „Zitate“)' : '';
   const fehlend = gebiete.length > 1 && !gesperrt ? gebiete.filter((g) => !vs.some((x) => x.gebiet_code === g)) : [];
   const neueste = fassungen[fassungen.length - 1];
   const g = fassungen.find((x) => x.nr === gezeigt) || neueste;
@@ -1850,6 +1857,17 @@ function ebenenEntwurfOben(gesperrt) {
         ${vi.anfrage ? `<span class="klein">Deine Änderungsanfrage: „${esc(vi.anfrage)}“</span>` : ''}
       </div>` : ''}</div>`;
   }
+  const ek = offen.ebk;
+  if (ek.noetig) {
+    const pr = ek.pruefung;
+    h += !pr ? `<div class="warn">⏳ Die App prüft, ob die Aussendung zur Ebene passt …${offen.ebFehler ? ` <span class="fehler">${esc(offen.ebFehler)}</span> <button data-eb-neu>Nochmal prüfen</button>` : ''}</div>`
+      : pr.passt ? `<div class="warn" style="background:#e8f5e9;color:#1d5e2c">✓ Passt zur Ebene – Versand möglich.</div>`
+      : `<div class="warn" style="background:#fdecea;color:#8a1c12"><b>Passt noch nicht zur Ebene:</b> ${esc(pr.begruendung || '')}
+        ${(pr.hinweise || []).map((x, i) => `<div style="background:#fff;color:#222;border-radius:8px;padding:8px 10px;margin-top:8px">
+          <div class="klein">${esc(x.problem || '')}</div><div><s style="color:#a00">${esc(x.stelle)}</s></div><div>→ <b style="color:#1d7a3a">${esc(x.vorschlag)}</b></div>
+          <button data-eb-uebernehmen="${i}" style="margin-top:4px">Vorschlag übernehmen</button></div>`).join('')}
+        <p class="klein" style="margin:8px 0 0">Vorschläge übernehmen oder selbst umformulieren, dann „Änderungen speichern“ – die App prüft automatisch neu.</p></div>`;
+  }
   for (const x of offen.sperren) {
     const st = x.status, kiOk = x.art === 'forderungen' && x.ki?.erlaubt, kiFehlt = x.art === 'forderungen' && !x.ki && st !== 'frei';
     h += `<div class="warn" style="${st === 'frei' || kiOk ? 'background:#e8f5e9;color:#1d5e2c' : 'background:#fdecea;color:#8a1c12'}">
@@ -1904,6 +1922,13 @@ $('entwurf').addEventListener('click', async (e) => {
     oeffnen(offen.a.id);
     return;
   }
+  if (t.dataset.ebUebernehmen !== undefined) {
+    const x = offen.ebk.pruefung.hinweise[+t.dataset.ebUebernehmen], ta = $('eText');
+    const m = ta.value.match(stellenMuster(x.stelle));
+    if (!m) { alert('Die Stelle wurde im Text nicht gefunden – bitte von Hand ändern.'); return; }
+    ta.value = ta.value.replace(m[0], x.vorschlag); hlAktualisieren(); t.textContent = '✓ übernommen – bitte speichern'; t.disabled = true; return;
+  }
+  if (t.dataset.ebNeu !== undefined) { offen.ebGeprueft = false; offen.ebFehler = null; oeffnen(offen.a.id); return; }
   if (t.dataset.wgAlle) { e.preventDefault(); document.querySelectorAll('[data-wg-kind]:not(:disabled)').forEach((c) => { c.checked = t.dataset.wgAlle === '1'; }); return; }
   if (t.id === 'wgSenden') {
     const ziele = [...document.querySelectorAll('[data-wg-kind]:checked:not(:disabled)')].map((c) => c.dataset.wgKind);
@@ -1983,7 +2008,8 @@ $('vorlageKarte').addEventListener('click', async (e) => {
   }
 });
 
-// Einstellungen: Schalter, Themensperren, Stellvertretung
+// Einstellungen: Schalter, Ebenen-Prüfung, Stellvertretung
+const EBENE_TEXT = { bund: 'Bundespolitik: Bundesregierung, Nationalrat, Bundesgesetze, Neutralität, Außen-, Friedens- und EU-Politik, bundesweite Kampagnen …', land: 'Landespolitik: Landesregierung, Landtag, Landesgesetze, Wohnbau, Spitäler, Öffis, landesweite Kampagnen …', organisation: 'Bezirkspolitik: Bezirksvertretung, Missstände vor Ort, lokale Aktionen …' };
 async function ebenenLaden(org) {
   if (!einheiten.some((x) => x.eltern_id === org)) { $('karteEbenen').hidden = true; return; }
   const { data: r, error } = await sb.rpc('regeln_lesen', { p_eltern: org });
@@ -1993,12 +2019,11 @@ async function ebenenLaden(org) {
   $('ebInhalt').innerHTML = `
     <label style="display:block;margin:4px 0"><input type="checkbox" data-eb="uebernahme" ${r.uebernahme ? 'checked' : ''}> <b>Übernahme:</b> Wir geben Aussendungen als Vorlage an unsere Untereinheiten weiter</label>
     <label style="display:block;margin:4px 0 4px 24px" ${r.uebernahme ? '' : 'hidden'}><input type="checkbox" data-eb="eigene_erlaubt" ${r.eigene_erlaubt ? 'checked' : ''}> Untereinheiten dürfen zusätzlich eigene Aussendungen machen</label>
-    <label style="display:block;margin:4px 0"><input type="checkbox" data-eb="themensperre" ${r.themensperre ? 'checked' : ''}> <b>Themensperre:</b> Zu gesperrten Themen dürfen Untereinheiten erst nach unserer Freigabe versenden</label>
-    ${r.themensperre ? `<div style="margin:6px 0 10px 24px">
-      ${r.sperren.map((x) => `<div class="zeile" style="border-top:1px solid var(--ln);padding:4px 0"><span><b>${esc(x.thema)}</b> · ${esc(x.schlagworte.join(', '))} · bis ${esc(new Date(x.bis).toLocaleDateString('de-AT'))} · ${x.art === 'alles' ? 'alles gesperrt' : 'nur Forderungen gesperrt'}</span><button data-sp-ende="${x.id}">Beenden</button></div>`).join('') || '<p>Noch keine Themen gesperrt.</p>'}
-      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px"><input id="spThema" placeholder="Thema, z. B. Pensionen"> <input id="spWorte" placeholder="Schlagworte mit Komma: Pension, Pensionsalter, ASVG" style="min-width:300px"> <input id="spBis" type="date" value="${heute.toISOString().slice(0, 10)}">
-        <select id="spArt"><option value="forderungen">Nur Forderungen sperren – Aufrufe zu Demos/Veranstaltungen gehen durch</option><option value="alles">Alles zum Thema sperren</option></select> <button id="spDazu">Sperren</button></div>
-      <p style="margin:4px 0 0">Zuerst prüft die App, ob ein Schlagwort vorkommt (auch als Wortteil: „Pension“ trifft „Pensionen“). Bei „nur Forderungen“ liest danach die KI den Text: Ankündigung, Motto und Mobilisierung sind erlaubt, eigene Forderungen und Positionierungen nicht – dann braucht es eure Freigabe.</p></div>` : ''}
+    <label style="display:block;margin:4px 0"><input type="checkbox" data-eb="ebenen_pruefung" ${r.ebenen_pruefung ? 'checked' : ''}> <b>Ebenen-Prüfung:</b> Die KI prüft jede Aussendung der Untereinheiten, ob sie auf ihrer Ebene kommuniziert</label>
+    <p style="margin:2px 0 6px 24px">Themen sind frei. Passt etwas nicht – etwa ein Bezirk, der eine eigene bundespolitische Forderung aufstellt –, bekommt die Untereinheit Begründung und Formulierungsvorschlag. Nach dem Ändern prüft die App automatisch neu; erst dann geht der Versand. Keine Freigabe durch euch nötig.</p>
+    <label style="display:block;margin:6px 0 0">Wofür spricht ${esc(einheiten.find((x) => x.id === $('einheit').value)?.name || 'diese Ebene')}? <span>(leer = Standard; wird bei der Prüfung der Untereinheiten mitgegeben)</span>
+      <textarea id="ebProfil" rows="3" style="width:100%" placeholder="${esc(EBENE_TEXT[r.ebene] || '')}">${esc(r.beschreibung || '')}</textarea></label>
+    <button id="ebProfilSpeichern">Beschreibung speichern</button>
     <h4 style="margin:12px 0 4px">Stellvertretung</h4>
     <p style="margin:0 0 4px">Angehakte Untereinheiten betreuen wir: Wir schreiben und versenden für sie – von unserem Postfach, solange sie kein eigenes haben, mit ihrer hinterlegten Person als Zitat (sonst unserer).</p>
     <div style="display:flex;gap:4px 14px;flex-wrap:wrap">${r.kinder.map((k) => `<label><input type="checkbox" data-eb-kind="${k.id}" ${k.betreut ? 'checked' : ''}> ${esc(k.name)}${k.personen ? ` <span title="Personen mit eigenem Zugang">(${k.personen} 👤)</span>` : ''}</label>`).join('')}</div>
@@ -2010,7 +2035,7 @@ $('ebInhalt').addEventListener('change', async (e) => {
   const d = e.target.dataset, org = $('einheit').value; let error;
   if (d.eb) {
     const w = (k) => document.querySelector(`[data-eb="${k}"]`).checked;
-    ({ error } = await sb.rpc('regeln_setzen', { p_eltern: org, p_uebernahme: w('uebernahme'), p_eigene: w('eigene_erlaubt'), p_themensperre: w('themensperre') }));
+    ({ error } = await sb.rpc('regeln_setzen', { p_eltern: org, p_uebernahme: w('uebernahme'), p_eigene: w('eigene_erlaubt'), p_themensperre: false, p_pruefung: w('ebenen_pruefung') }));
   } else if (d.ebKind) {
     if (e.target.checked && !confirm('Diese Einheit ab jetzt betreuen? Admins (und freigegebene Personen) dieser Ebene können dann dort schreiben und versenden.')) { e.target.checked = false; return; }
     ({ error } = await sb.rpc('betreuung_setzen', { p_kind: d.ebKind, p_an: e.target.checked }));
@@ -2021,7 +2046,10 @@ $('ebInhalt').addEventListener('change', async (e) => {
 });
 $('ebInhalt').addEventListener('click', async (e) => {
   const org = $('einheit').value; let error;
-  if (e.target.id === 'spDazu') {
+  if (e.target.id === 'ebProfilSpeichern') {
+    ({ error } = await sb.rpc('profil_setzen', { p_org: org, p_text: $('ebProfil').value }));
+    if (!error) { $('ebStatus').textContent = ' ✓ gespeichert'; return; }
+  } else if (e.target.id === 'spDazu') {
     ({ error } = await sb.rpc('sperre_setzen', { p_org: org, p_thema: $('spThema').value, p_schlagworte: $('spWorte').value.split(','), p_bis: $('spBis').value, p_art: $('spArt').value }));
   } else if (e.target.dataset.spEnde) {
     if (!confirm('Sperre beenden?')) return;
