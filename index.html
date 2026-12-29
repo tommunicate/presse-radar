@@ -1923,10 +1923,11 @@ $('entwurf').addEventListener('click', async (e) => {
     return;
   }
   if (t.dataset.ebUebernehmen !== undefined) {
-    const x = offen.ebk.pruefung.hinweise[+t.dataset.ebUebernehmen], ta = $('eText');
-    const m = ta.value.match(stellenMuster(x.stelle));
-    if (!m) { alert('Die Stelle wurde im Text nicht gefunden – bitte von Hand ändern.'); return; }
-    ta.value = ta.value.replace(m[0], x.vorschlag); hlAktualisieren(); t.textContent = '✓ übernommen – bitte speichern'; t.disabled = true; return;
+    const x = offen.ebk.pruefung.hinweise[+t.dataset.ebUebernehmen], ta = $('eText'), ti = $('eTitel'), mu = stellenMuster(x.stelle);
+    const mt = ti.value.match(mu), m = ta.value.match(mu);
+    if (!m && !mt) { alert('Die Stelle wurde im Text nicht gefunden – bitte von Hand ändern.'); return; }
+    if (mt) ti.value = ti.value.replace(mt[0], x.vorschlag);
+    if (m) ta.value = ta.value.replace(m[0], x.vorschlag); hlAktualisieren(); t.textContent = '✓ übernommen – bitte speichern'; t.disabled = true; return;
   }
   if (t.dataset.ebNeu !== undefined) { offen.ebGeprueft = false; offen.ebFehler = null; oeffnen(offen.a.id); return; }
   if (t.dataset.wgAlle) { e.preventDefault(); document.querySelectorAll('[data-wg-kind]:not(:disabled)').forEach((c) => { c.checked = t.dataset.wgAlle === '1'; }); return; }
