@@ -161,6 +161,7 @@
       <div id="entwurfListe"></div>
     </section>
     <section id="tab-kontakte" hidden>
+      <div id="mkKi"></div>
       <div id="mkFaellig"></div>
       <div class="hinweis zeile">
         <span style="display:flex;gap:6px;flex-wrap:wrap;flex:1">
@@ -962,12 +963,12 @@ function zeichneEntwurf() {
     ${offen.fotoLinks.length ? `<div class="klein" style="margin-top:8px">Eure Fotoablagen: ${offen.fotoLinks.map((l) => `<a href="${esc(l.url)}" target="_blank" rel="noopener" class="chip hg" style="text-decoration:none">📁 ${esc(l.name)} ↗</a>`).join(' ')}</div>` : ''}
     <span id="eFotoStatus" class="klein"></span>
     ${istNeueste ? `<h4 style="margin:14px 0 6px">Versenden</h4>
-    ${offen.versaende.map((s) => `<div class="klein" style="margin:2px 0">${s.status === 'versendet' ? '✓' : s.status === 'laeuft' ? '…' : '⚠'} ${zeit(s.zeit)} an ${s.einzeln ? 'einzelne Adresse(n)' : '„' + esc(s.verteiler?.name || '') + '“'}: ${s.gesendet} von ${s.anzahl} verschickt${s.fehler ? `, <span class="fehler">${s.fehler} fehlgeschlagen</span>` : ''}${s.status === 'laeuft' ? ` <button data-versand-weiter="${s.id}">Fortsetzen</button>` : ''}</div>`).join('')}
+    ${offen.versaende.map((s) => `<div class="klein" style="margin:2px 0">${s.status === 'versendet' ? '✓' : s.status === 'laeuft' ? '…' : '⚠'} ${zeit(s.zeit)} an ${s.einzeln ? 'einzelne Adresse(n)' : s.verteiler ? '„' + esc(s.verteiler.name) + '“' : 'Auswahl aus dem Pool'}: ${s.gesendet} von ${s.anzahl} verschickt${s.fehler ? `, <span class="fehler">${s.fehler} fehlgeschlagen</span>` : ''}${s.status === 'laeuft' ? ` <button data-versand-weiter="${s.id}">Fortsetzen</button>` : ''}</div>`).join('')}
     ${!offen.postfach ? '<p class="klein">Zuerst unter Einstellungen → Versand das Postfach der Einheit eintragen.</p>'
-      : !offen.verteiler.length ? '<p class="klein">Noch kein Verteiler. Im Tab „Verteiler“ eine CSV-Datei hochladen.</p>'
-      : `<div style="display:flex;gap:10px;flex-wrap:wrap;margin:6px 0">${offen.verteiler.map((x) => `<label class="klein" style="border:1px solid var(--ln);border-radius:8px;padding:6px 10px"><input type="checkbox" data-vt-wahl="${x.id}" ${(x.gebiet_code || null) === (v.gebiet_code || null) ? 'checked' : ''}> ${esc(x.name)} (${x.anzahl})</label>`).join('')}</div>
+      : `<div id="ePool" class="klein" style="margin:6px 0">KI sucht die passenden Redaktionen aus dem Pool …</div>
+      ${offen.verteiler.length ? `<details style="margin:4px 0"><summary class="klein">Stattdessen ganze alte Verteiler wählen</summary><div style="display:flex;gap:10px;flex-wrap:wrap;margin:6px 0">${offen.verteiler.map((x) => `<label class="klein" style="border:1px solid var(--ln);border-radius:8px;padding:6px 10px"><input type="checkbox" data-vt-wahl="${x.id}"> ${esc(x.name)} (${x.anzahl})</label>`).join('')}</div></details>` : ''}
       ${offen.signaturen.length > 1 ? `<p class="klein" style="margin:4px 0">Signatur: <select id="eSignatur">${offen.signaturen.map((s) => `<option value="${s.id}" ${s.standard ? 'selected' : ''}>${esc(s.bezeichnung)}</option>`).join('')}</select></p>` : ''}
-      <p style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0"><button id="eTestmail">Testmail an ${esc(offen.postfach.email)}</button> <button class="primar" id="eSenden" ${sendeSperre ? `disabled title="${sendeSperre}"` : ''}>Jetzt versenden</button>${sendeSperre ? ` <span class="klein fehler" style="align-self:center">${sendeSperre}</span>` : ''} <span id="eVersandStatus" class="klein" style="align-self:center"></span></p>
+      <p style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0"><button id="eTestmail">Testmail an ${esc(offen.postfach.email)}</button> <button class="primar" id="eSenden" ${sendeSperre ? `disabled title="${sendeSperre}"` : ''}>Jetzt versenden</button><span id="eSendeSperre" hidden>${sendeSperre ? 1 : ''}</span>${sendeSperre ? ` <span class="klein fehler" style="align-self:center">${sendeSperre}</span>` : ''} <span id="eVersandStatus" class="klein" style="align-self:center"></span></p>
       ${offen.vorlageText ? '' : '<p class="klein fehler" style="margin:0 0 4px">Es fehlt noch der Begleittext für die Mail. Bitte unter Einstellungen → Mailvorlage eintragen.</p>'}
       <p class="klein" style="margin:0">Aufbau jeder Mail: Anrede, Begleittext (für alle gleich), Aussendung${offen.fotos.length ? ', Foto-Links' : ''}, Grußformel, Signatur${offen.fotos.length ? '; ' + offen.fotos.length + ' Foto(s) im Anhang' : ''}. Verschickt von ${esc(offen.postfach.email)}${offen.vertreten ? ' (Postfach der betreuenden Ebene – Stellvertretung)' : ''}. Ungespeicherte Änderungen bitte vorher speichern.</p>
 `}
@@ -989,6 +990,7 @@ function zeichneEntwurf() {
     <div class="zeile"><input id="eWunsch" placeholder="Was soll anders werden? z. B. kürzer, schärfer gegen die Stadtregierung, anderes Zitat" style="flex:1;min-width:260px">
     <button class="primar" id="eNeu">Neu schreiben (${frei > 0 ? 'noch ' + frei + ' frei' : 'zählt als Aussendung'})</button></div>`}`;
   hlEinrichten();
+  if (istNeueste && offen.postfach && $('ePool')) poolLaden();
 }
 // Markierungen im Text: gelb = Stelle mit offener Anmerkung, grün = gerade übernommener Vorschlag (bis zum Speichern)
 const stellenMuster = (s) => new RegExp(s.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+'));
@@ -1123,12 +1125,21 @@ $('entwurf').addEventListener('click', async (e) => {
     let ids;
     if (t.id === 'eSenden') {
       const wahl = [...document.querySelectorAll('[data-vt-wahl]:checked')].map((c) => c.dataset.vtWahl);
-      if (!wahl.length) { $('eVersandStatus').textContent = 'Bitte mindestens einen Verteiler auswählen.'; return; }
+      const pool = [...new Set([...document.querySelectorAll('[data-pool-wahl]:checked')].map((c) => c.dataset.poolWahl))];
+      if (!wahl.length && pool.length) {
+        const ueber = pool.filter((id) => poolUeberGrenze(poolDaten?.kandidaten.find((k) => k.kontakt_id === id))).length;
+        if (!confirm(`„${$('eTitel').value}“ jetzt an ${pool.length} Redaktionen aus dem Pool verschicken, von ${offen.postfach.email}?${ueber ? `\n\n⚠ ${ueber} davon haben die Obergrenze schon erreicht.` : ''}\n\nDas lässt sich nicht rückgängig machen.`)) return;
+        t.disabled = true; $('eVersandStatus').textContent = 'Bereitet den Versand vor …';
+        try { const r0 = await versandAufruf({ aktion: 'pool_starten', variante_id: offen.v.id, kontakt_ids: pool, signatur_id: $('eSignatur')?.value || null }); ids = r0.versand_ids; }
+        catch (x) { $('eVersandStatus').innerHTML = '<span class="fehler">' + esc(x.message) + '</span>'; t.disabled = false; return; }
+      } else {
+      if (!wahl.length) { $('eVersandStatus').textContent = 'Bitte Empfänger auswählen.'; return; }
       const namen = offen.verteiler.filter((x) => wahl.includes(x.id)), summe = namen.reduce((s, x) => s + x.anzahl, 0);
       if (!confirm(`„${$('eTitel').value}“ jetzt an ${summe} Kontakte verschicken (${namen.map((x) => x.name).join(', ')}), von ${offen.postfach.email}?\n\nDas lässt sich nicht rückgängig machen.`)) return;
       t.disabled = true; $('eVersandStatus').textContent = 'Bereitet den Versand vor …';
       try { ids = (await versandAufruf({ aktion: 'starten', variante_id: offen.v.id, verteiler_ids: wahl, signatur_id: $('eSignatur')?.value || null })).versand_ids; }
       catch (x) { $('eVersandStatus').innerHTML = '<span class="fehler">' + esc(x.message) + '</span>'; t.disabled = false; return; }
+      }
     } else ids = offen.versaende.filter((s) => s.status === 'laeuft').map((s) => s.id);
     try {
       let r;
@@ -1491,6 +1502,56 @@ async function postfachLaden(org) {
   $('pfStatus').innerHTML = !p ? (g ? 'Für diesen Bezirk ist noch kein Postfach eingerichtet.' : 'Noch kein Postfach eingerichtet.') : p.letzter_fehler ? '<span class="fehler">Anmeldung fehlgeschlagen: ' + esc(p.letzter_fehler) + '</span>'
     : p.geprueft_am ? '✓ Anmeldung klappt (geprüft ' + zeit(p.geprueft_am) + ').' : 'Gespeichert, noch nicht geprüft.';
 }
+// ---------- Empfänger aus dem Pool: KI schlägt vor, man hakt ab ----------
+let poolDaten = null;
+const poolUeberGrenze = (k) => k && poolDaten && (k.heute >= poolDaten.grenze.max_tag || k.woche >= poolDaten.grenze.max_woche);
+async function poolLaden(neu) {
+  const vid = offen.v.id;
+  try {
+    const d = await ki({ aktion: 'empfaenger', variante_id: vid, wunsch: neu ? 'neu' : undefined });
+    if (!offen || offen.v.id !== vid || !$('ePool')) return;
+    poolDaten = d; poolZeichnen();
+  } catch (x) { if ($('ePool')) $('ePool').innerHTML = `<span class="fehler">${esc(x.message)}</span> <button data-pool-neu>Nochmal</button>`; }
+}
+function poolZeichnen() {
+  const d = poolDaten, k = new Map(d.kandidaten.map((x) => [x.kontakt_id, x])), gezeigt = new Set();
+  const zeile = (id, an, grund) => {
+    const x = k.get(id); if (!x || !x.ok || gezeigt.has(id)) return ''; gezeigt.add(id);
+    const ueber = poolUeberGrenze(x);
+    return `<label style="display:flex;gap:6px;align-items:baseline;padding:2px 0"><input type="checkbox" data-pool-wahl="${id}" ${an && !ueber ? 'checked' : ''}>
+      <span>${x.stern ? '⭐ ' : ''}<b>${esc(x.medium || x.email)}</b>${x.ressort ? ' · ' + esc(x.ressort) : ''}${x.name ? ' · ' + esc(x.name) : ''} <span class="klein" style="color:var(--mut)">${esc(x.email)}</span>
+      ${ueber ? ` <span class="chip" style="background:#fff3cd;color:#7a5b00" title="Obergrenze: ${d.grenze.max_tag} pro Tag, ${d.grenze.max_woche} pro Woche (KPÖ-weit)">⚠ schon ${x.heute}× heute / ${x.woche}× diese Woche</span>` : x.woche ? ` <span class="klein">(${x.woche}× diese Woche)</span>` : ''}
+      ${grund ? `<br><span class="klein"><i>${esc(grund)}</i></span>` : ''}</span></label>`;
+  };
+  const gruppe = (titel, hilfe, inhalt, offen0 = true) => inhalt ? `<details ${offen0 ? 'open' : ''} style="margin:6px 0"><summary><b>${titel}</b> <span class="klein">${hilfe}</span></summary><div style="margin:4px 0 0 4px">${inhalt}</div></details>` : '';
+  const v = d.vorschlag;
+  const kern = v.kern.map((id) => zeile(id, true)).join(''), empf = v.empfohlen.map((id) => zeile(id, true)).join('');
+  const grenz = v.grenzfall.map((g) => zeile(g.id, false, g.grund)).join('');
+  const intern = d.kandidaten.filter((x) => x.intern && x.ok).map((x) => zeile(x.kontakt_id, false)).join('');
+  const rest = d.kandidaten.filter((x) => x.ok && !x.intern && !gezeigt.has(x.kontakt_id));
+  const nicht = d.kandidaten.filter((x) => !x.ok);
+  $('ePool').innerHTML = `${v.einschaetzung ? `<p class="klein" style="margin:0 0 4px">🤖 ${esc(v.einschaetzung)}</p>` : ''}
+    ${gruppe('Kern', '– bringen das sicher', kern)}${gruppe('Empfohlen', '– gute Chance', empf)}${gruppe('Grenzfälle', '– nur wenn ihr wollt', grenz, false)}
+    ${gruppe('Partei intern', '– KPÖ-Medien und -Leute', intern, false)}
+    <details style="margin:6px 0"><summary class="klein">Weitere aus dem Pool hinzufügen (${rest.length})</summary>
+      <input id="ePoolSuche" placeholder="Medium, Name oder Mail suchen …" style="width:100%;margin:4px 0"><div id="ePoolRest"></div></details>
+    ${nicht.length ? `<p class="klein" style="margin:2px 0">Nicht dabei: ${nicht.length} (${[...new Set(nicht.map((x) => x.grund))].map(esc).join(', ')})</p>` : ''}
+    <p style="margin:6px 0"><b id="ePoolZahl"></b> <a href="#" class="klein" data-pool-neu>neu vorschlagen</a></p>`;
+  poolZaehlen();
+}
+function poolZaehlen() {
+  const n = new Set([...document.querySelectorAll('[data-pool-wahl]:checked')].map((c) => c.dataset.poolWahl)).size;
+  if ($('ePoolZahl')) $('ePoolZahl').textContent = `${n} Redaktionen ausgewählt`;
+  if ($('eSenden') && !$('eSendeSperre')?.textContent) $('eSenden').textContent = n ? `An ${n} Redaktionen versenden` : 'Jetzt versenden';
+}
+$('entwurf').addEventListener('change', (e) => { if (e.target.dataset.poolWahl) { document.querySelectorAll(`[data-pool-wahl="${e.target.dataset.poolWahl}"]`).forEach((c) => c.checked = e.target.checked); poolZaehlen(); } if (e.target.dataset.vtWahl) poolZaehlen(); });
+$('entwurf').addEventListener('input', (e) => {
+  if (e.target.id !== 'ePoolSuche' || !poolDaten) return;
+  const q = e.target.value.trim().toLowerCase(), schon = new Set([...document.querySelectorAll('#ePool > details:not(:has(#ePoolSuche)) [data-pool-wahl]')].map((c) => c.dataset.poolWahl));
+  const treffer = q.length < 2 ? [] : poolDaten.kandidaten.filter((x) => x.ok && !schon.has(x.kontakt_id) && [x.medium, x.name, x.email, x.ressort].some((y) => String(y || '').toLowerCase().includes(q))).slice(0, 15);
+  $('ePoolRest').innerHTML = treffer.map((x) => `<label style="display:flex;gap:6px;padding:2px 0"><input type="checkbox" data-pool-wahl="${x.kontakt_id}"> <span><b>${esc(x.medium || x.email)}</b>${x.ressort ? ' · ' + esc(x.ressort) : ''}${x.name ? ' · ' + esc(x.name) : ''} <span class="klein">${esc(x.email)}</span></span></label>`).join('') || (q.length >= 2 ? '<span class="klein">Nichts gefunden. Neue Kontakte im Tab „Medienkontakte“ anlegen.</span>' : '');
+});
+$('entwurf').addEventListener('click', (e) => { if (e.target.dataset.poolNeu !== undefined) { e.preventDefault(); $('ePool').textContent = 'KI sucht neu …'; poolLaden(true); } });
 async function versandAufruf(body) {
   const { data, error } = await sb.functions.invoke('versand', { body: { org: $('einheit').value, ...body } });
   if (error) { let text = error.message; try { text = (await error.context.json()).fehler; } catch {} throw new Error(text); }
@@ -2036,14 +2097,42 @@ async function kontakteLaden() {
   const org = $('einheit').value, heute = new Date().toISOString().slice(0, 10);
   if (!mkGebiete) { const { data: g } = await sb.from('gebiet').select('code,name,land').order('land').order('name'); mkGebiete = g || []; }
   const [{ data, error }, { data: ab }, { data: fae }] = await Promise.all([
-    sb.from('medienkontakt').select('id,email,anrede,name,vorname,nachname,medium,ressort,telefon,reichweite,laender,gebiete,nimmt_lokales,aktiv,intern,privat_org,aussortiert,kontakt_stern(organisation_id)').order('medium').order('nachname').limit(3000),
+    sb.from('medienkontakt').select('id,email,anrede,name,vorname,nachname,medium,ressort,telefon,reichweite,laender,gebiete,nimmt_lokales,aktiv,intern,privat_org,aussortiert,ki_eingeteilt_am,ki_aussortieren,kontakt_stern(organisation_id)').order('medium').order('nachname').limit(3000),
     sb.from('kontakt_abmeldung').select('kontakt_id,organisation_id'),
     sb.from('kontakt_betreuer').select('id,thema,person,naechste_wiedervorlage,kontakt:kontakt_id(id,name,vorname,nachname,medium,email)').eq('organisation_id', org).lte('naechste_wiedervorlage', heute).order('naechste_wiedervorlage')]);
   if (error) { $('mkStatus').innerHTML = '<span class="fehler">' + esc(error.message) + '</span>'; return; }
-  mkDaten = data || []; mkAbm = new Set((ab || []).filter((a) => !a.organisation_id || a.organisation_id === org).map((a) => a.kontakt_id));
+  mkDaten = data || []; kiBoxZeichnen(); mkAbm = new Set((ab || []).filter((a) => !a.organisation_id || a.organisation_id === org).map((a) => a.kontakt_id));
   $('mkFaellig').innerHTML = (fae || []).length ? `<div class="warn"><b>Wiedervorlage fällig (${fae.length}):</b> ${fae.map((f) => `<a href="#" data-mk-oeffnen="${f.kontakt.id}">${esc(mkName(f.kontakt) || f.kontakt.email)} (${esc(f.kontakt.medium || '')}${f.thema ? ', ' + esc(f.thema) : ''})</a>`).join(' · ')}</div>` : '';
   kontakteZeichnen();
 }
+let mkBund = null;
+async function kiBoxZeichnen() {
+  if (mkBund === null) { const [a, b] = await Promise.all([sb.rpc('ist_bund_admin'), sb.rpc('ist_super_admin')]); mkBund = !!(a.data || b.data); }
+  if (!mkBund) { $('mkKi').innerHTML = ''; return; }
+  const offen0 = mkDaten.filter((k) => !k.ki_eingeteilt_am && !k.intern && k.aktiv).length, vor = mkDaten.filter((k) => k.ki_aussortieren && k.aktiv);
+  $('mkKi').innerHTML = (offen0 ? `<div class="warn" style="background:#eef6ff;color:#123"><b>${offen0} Kontakte noch nicht eingeteilt.</b> Die KI ordnet sie nach Reichweite und Bundesland und markiert Unpassendes – gelöscht wird nichts. <button class="primar" data-mk-ki>Jetzt einteilen</button> <span id="mkKiStatus" class="klein"></span></div>` : '') +
+    (vor.length ? `<div class="warn"><b>Die KI würde ${vor.length} Kontakte aussortieren</b> – bitte entscheiden:${vor.map((k) => `<div class="zeile klein" style="border-top:1px solid var(--ln);padding:3px 0"><span><b>${esc(k.medium || '')}</b> ${esc(k.email)} – <i>${esc(k.ki_aussortieren)}</i></span><span><button data-ki-ja="${k.id}">Aussortieren</button> <button data-ki-nein="${k.id}">Behalten</button></span></div>`).join('')}</div>` : '');
+}
+$('mkKi').addEventListener('click', async (e) => {
+  const d = e.target.dataset;
+  if (d.mkKi !== undefined) {
+    e.target.disabled = true; let summe = 0;
+    try {
+      for (let i = 0; i < 30; i++) {
+        $('mkKiStatus').textContent = `KI teilt ein … ${summe} erledigt`;
+        const r0 = await ki({ aktion: 'pool_einteilen' }); summe += r0.eingeteilt;
+        if (!r0.offen || !r0.eingeteilt) break;
+        $('mkKiStatus').textContent = `KI teilt ein … ${summe} erledigt, noch ${r0.offen}`;
+      }
+    } catch (x) { $('mkKiStatus').innerHTML = `<span class="fehler">${esc(x.message)}</span> (${summe} erledigt – einfach nochmal klicken)`; e.target.disabled = false; return; }
+    await kontakteLaden(); return;
+  }
+  if (d.kiJa || d.kiNein) {
+    const { error } = await sb.rpc('ki_aussortieren_entscheiden', { p_kontakt: d.kiJa || d.kiNein, p_annehmen: !!d.kiJa });
+    if (error) { alert(error.message); return; }
+    await kontakteLaden();
+  }
+});
 const mkStern = (k) => (k.kontakt_stern || []).some((s) => s.organisation_id === $('einheit').value);
 function kontakteZeichnen() {
   const q = $('mkSuche').value.trim().toLowerCase(), rw = $('mkReich').value, la = $('mkLand').value, alle = $('mkAb').checked;
