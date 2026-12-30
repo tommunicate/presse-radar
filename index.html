@@ -4,32 +4,95 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>KPÖ Presse-Radar</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
-  :root { --rot:#B5121B; --rot-d:#8A1419; --tx:#1C1B19; --mt:#5E5B53; --ln:#E4E2DC; --bg:#F6F5F2; --ok:#1F5A2C; --okbg:#E3F0E6; --gb:#FFF1CC; --gt:#6B4E00; }
+  :root { --rot:#B5121B; --rot-d:#8A1419; --tx:#1C1B19; --mt:#5E5B53; --ln:#E7E5E0; --ln2:#F0EEE9; --bg:#F7F6F3; --ok:#1F5A2C; --okbg:#E3F0E6; --gb:#FFF6DD; --gt:#6B4E00; --r:12px; }
   * { box-sizing: border-box; }
-  body { margin:0; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; color:var(--tx); background:var(--bg); }
-  header { background:#fff; border-bottom:1px solid var(--ln); padding:12px 20px; display:flex; gap:16px; align-items:center; flex-wrap:wrap; }
-  header b { color:var(--rot); font-size:17px; }
-  select, input, button { font:inherit; }
-  select, input { padding:8px 10px; border:1px solid #D6D3CB; border-radius:8px; background:#fff; }
-  button { padding:8px 14px; border-radius:8px; border:1px solid #D6D3CB; background:#fff; cursor:pointer; }
+  body { margin:0; font: 15px/1.55 Inter, system-ui, -apple-system, "Segoe UI", sans-serif; color:var(--tx); background:var(--bg); -webkit-font-smoothing:antialiased; }
+  select, input, button, textarea { font:inherit; color:inherit; }
+  select, input { padding:8px 10px; border:1px solid #D9D6CE; border-radius:8px; background:#fff; }
+  input:focus, select:focus, textarea:focus, button:focus-visible, summary:focus-visible { outline:2px solid #1D4673; outline-offset:1px; }
+  button { padding:8px 14px; border-radius:8px; border:1px solid #D9D6CE; background:#fff; cursor:pointer; }
+  button:hover { border-color:#BDB9AE; }
   button.primar { background:var(--rot); color:#fff; border-color:var(--rot); font-weight:600; }
+  button.primar:hover { background:var(--rot-d); border-color:var(--rot-d); }
   button:disabled { opacity:.55; cursor:default; }
-  main { max-width:1100px; margin:0 auto; padding:20px; }
-  nav { display:flex; gap:6px; margin-bottom:16px; }
-  nav button.aktiv { background:var(--tx); color:#fff; border-color:var(--tx); }
-  .karte { background:#fff; border:1px solid var(--ln); border-radius:12px; padding:16px; margin-bottom:12px; }
+  a { color:#1D4673; }
+  /* Kopfzeile: eine Zeile, Navigation in der Mitte, Einheit und Menü rechts */
+  header { position:sticky; top:0; z-index:20; background:#fff; border-bottom:1px solid var(--ln); padding:10px 24px; display:flex; gap:20px; align-items:center; }
+  .logo { font-weight:700; font-size:16px; color:var(--rot); text-decoration:none; white-space:nowrap; }
+  #hauptnav { display:flex; gap:2px; }
+  #hauptnav button { border:none; background:none; padding:8px 12px; border-radius:8px; font-size:14px; color:var(--tx); display:flex; gap:6px; align-items:center; }
+  #hauptnav button svg { width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:1.8; display:none; }
+  #hauptnav button:hover { background:var(--bg); }
+  #hauptnav button.aktiv { background:var(--tx); color:#fff; font-weight:600; }
+  .zahl { background:var(--rot); color:#fff; border-radius:999px; padding:0 7px; font-size:11px; line-height:18px; font-weight:700; }
+  .platz { flex:1; }
+  #einheit { max-width:260px; font-size:14px; }
+  .menu { position:relative; }
+  .menu > summary { list-style:none; cursor:pointer; width:38px; height:38px; border-radius:50%; background:#EFEDE8; display:flex; align-items:center; justify-content:center; font-weight:600; font-size:13px; }
+  .menu > summary::-webkit-details-marker { display:none; }
+  .menu-box { position:absolute; right:0; top:46px; width:260px; background:#fff; border:1px solid var(--ln); border-radius:12px; box-shadow:0 8px 24px rgba(0,0,0,.08); padding:12px; display:flex; flex-direction:column; gap:6px; z-index:30; }
+  .menu-box button { text-align:left; border:none; padding:9px 10px; }
+  .menu-box button:hover { background:var(--bg); }
+  .menu-box select { width:100%; margin-top:4px; }
+  main { max-width:1120px; margin:0 auto; padding:28px 24px 60px; }
+  .seitentitel { margin:0; font-size:26px; font-weight:700; letter-spacing:-.01em; }
+  .untertitel { margin:4px 0 20px; color:var(--mt); }
+  .ueber { font-size:12px; font-weight:600; letter-spacing:.04em; text-transform:uppercase; color:var(--mt); margin-bottom:10px; }
+  .ueber.rot { color:var(--rot); }
+  .karte { background:#fff; border:1px solid var(--ln); border-radius:var(--r); padding:18px 20px; margin-bottom:14px; }
+  .karte.leise { color:var(--mt); }
   .zeile { display:flex; justify-content:space-between; gap:12px; align-items:flex-start; flex-wrap:wrap; }
   .chip { display:inline-block; padding:2px 9px; border-radius:999px; font-size:12px; font-weight:600; }
   .ja { background:var(--okbg); color:var(--ok); } .hg { background:var(--gb); color:var(--gt); }
   .klein { font-size:13px; color:var(--mt); }
-  .hinweis { padding:10px 14px; border-radius:10px; background:#fff; border:1px solid var(--ln); margin-bottom:12px; }
+  .hinweis { padding:12px 16px; border-radius:var(--r); background:#fff; border:1px solid var(--ln); margin-bottom:14px; }
   .fehler { color:var(--rot-d); }
   #login { max-width:380px; margin:12vh auto; }
   #login input { width:100%; margin:6px 0 12px; }
-  a { color:#1D4673; }
   .leer { text-align:center; color:var(--mt); padding:30px; }
-  textarea { font:inherit; padding:10px; border:1px solid #D6D3CB; border-radius:8px; width:100%; background:#fff; }
+  textarea { padding:10px; border:1px solid #D9D6CE; border-radius:8px; width:100%; background:#fff; }
+  /* Heute */
+  .heute { display:flex; gap:24px; align-items:flex-start; flex-wrap:wrap; }
+  .heute .spalte { flex:1.6 1 480px; min-width:0; }
+  .heute .spalte.schmal { flex:1 1 300px; }
+  .karte.gross h2 { margin:0 0 8px; font-size:20px; font-weight:600; }
+  .karte.gross p { margin:0 0 14px; line-height:1.6; color:#3A3833; }
+  .aktionen { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+  .karte.liste { padding:16px 0 4px; } .karte.liste .ueber { padding:0 20px; }
+  .listenzeile { display:flex; justify-content:space-between; gap:14px; padding:11px 20px; border-top:1px solid var(--ln2); color:var(--tx); text-decoration:none; }
+  .listenzeile:hover { background:var(--bg); }
+  .mehr { color:var(--rot); text-decoration:none; font-weight:500; font-size:14px; }
+  .listenzeile.mehr { display:block; }
+  .karte .mehr { display:inline-block; margin-top:8px; }
+  .arbeit { display:flex; flex-direction:column; gap:2px; padding:10px 0; border-top:1px solid var(--ln2); color:var(--tx); text-decoration:none; }
+  .arbeit:first-of-type { border-top:none; padding-top:0; }
+  .arbeit:hover b { color:var(--rot); }
+  .status { font-size:13px; color:var(--mt); } .status.gelb { color:#8A5A00; } .status.gruen { color:var(--ok); }
+  .termin { display:flex; gap:12px; padding:5px 0; font-size:14px; } .termin b { width:72px; flex:none; } .termin.oben { color:var(--mt); }
+  .hinweisbox { background:var(--gb); border-radius:var(--r); padding:12px 16px; margin-bottom:14px; display:flex; gap:12px; align-items:center; font-size:14px; }
+  .hinweisbox span { flex:1; } .hinweisbox button { border-color:#E9D9A6; font-size:13px; }
+  /* Handy: Navigation unten, eine Spalte */
+  @media (max-width: 760px) {
+    header { padding:8px 14px; gap:10px; flex-wrap:wrap; }
+    .logo { font-size:15px; }
+    #einheit { max-width:52vw; font-size:13px; padding:6px 8px; }
+    #hauptnav { position:fixed; left:0; right:0; bottom:0; background:#fff; border-top:1px solid var(--ln); justify-content:space-around; padding:4px 2px calc(4px + env(safe-area-inset-bottom)); z-index:25; }
+    #hauptnav button { flex-direction:column; gap:2px; font-size:11px; padding:6px 4px; border-radius:8px; min-width:56px; position:relative; }
+    #hauptnav button svg { display:block; width:22px; height:22px; }
+    #hauptnav button.aktiv { background:none; color:var(--rot); }
+    #hauptnav .zahl { position:absolute; top:0; right:6px; }
+    main { padding:18px 14px 96px; }
+    .seitentitel { font-size:22px; }
+    .karte { padding:16px; }
+    .zeile > * { min-width:0 !important; }
+    .menu-box { position:fixed; right:10px; top:56px; }
+    .heute .spalte, .heute .spalte.schmal { flex-basis:100%; }
+    .karte.gross .aktionen button { width:100%; padding:12px; }
+    input, select, textarea { max-width:100%; }
+    table { display:block; overflow-x:auto; }
+  }
   .hl-wrap { position:relative; }
   .hl, .hl-ta { font:inherit; font-size:15px; line-height:1.55; padding:10px; border:1px solid #D6D3CB; border-radius:8px; width:100%; box-sizing:border-box; white-space:pre-wrap; overflow-wrap:break-word; letter-spacing:normal; }
   .hl { position:absolute; inset:0; color:transparent; background:#fff; overflow:hidden; pointer-events:none; }
@@ -80,28 +143,63 @@
 
 <div id="app" hidden>
   <header>
-    <a href="./" id="logoStart" title="Zur Startseite" style="color:inherit;text-decoration:none"><b>KPÖ Presse-Radar</b></a>
+    <a href="./" id="logoStart" class="logo" title="Zur Startseite">KPÖ Presse-Radar</a>
+    <nav id="hauptnav" aria-label="Hauptnavigation">
+      <button data-tab="heute" class="aktiv"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/></svg>Heute</button>
+      <button data-tab="radar"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 12l5-3"/></svg>Radar</button>
+      <button data-tab="plan"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg>Plan</button>
+      <button data-tab="entwuerfe"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6zM9 11h7M9 15h7"/></svg>Aussendungen</button>
+      <button data-tab="kontakte"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="9" r="3.5"/><path d="M3 20c.8-3.5 3.2-5 6-5s5.2 1.5 6 5M16 5.5a3.5 3.5 0 010 7M18 15c1.6.7 2.6 2.4 3 5"/></svg>Kontakte</button>
+      <button data-tab="leute" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/></svg>Leute <span id="leuteZahl" class="zahl" hidden></span></button>
+    </nav>
+    <span class="platz"></span>
     <select id="einheit" aria-label="Einheit"></select>
-    <select id="ansicht" aria-label="Ansicht als" title="Nur Super-Admin: die App so sehen, wie eine Einheit sie sieht" hidden></select>
-    <select id="ansichtRolle" aria-label="mit Rolle" hidden><option value="admin">als Admin</option><option value="redaktion">als Redaktion</option><option value="lesen">als nur Lesen</option></select>
-    <span id="kontingent" class="klein"></span>
-    <a href="#" id="antragHinweis" class="chip" style="background:#fff3cd;color:#7a5b00;text-decoration:none" hidden></a>
-    <span style="flex:1"></span>
-    <span id="wer" class="klein"></span>
-    <button id="abmelden">Abmelden</button>
+    <details id="menu" class="menu">
+      <summary id="menuKnopf" aria-label="Menü">☰</summary>
+      <div class="menu-box">
+        <div id="wer" class="klein"></div>
+        <div id="kontingent" class="klein"></div>
+        <button data-tab="einstellungen">Einstellungen</button>
+        <button data-tab="verteiler">Alte Verteiler</button>
+        <div id="superBox" hidden>
+          <div class="ueber">Super-Admin</div>
+          <select id="ansicht" aria-label="Ansicht als" title="Die App so sehen, wie eine Einheit sie sieht" hidden></select>
+          <select id="ansichtRolle" aria-label="mit Rolle" hidden><option value="admin">als Admin</option><option value="redaktion">als Redaktion</option><option value="lesen">als nur Lesen</option></select>
+        </div>
+        <button id="abmelden">Abmelden</button>
+      </div>
+    </details>
+    <a href="#" id="antragHinweis" hidden></a>
   </header>
   <div id="ansichtBanner" class="warn" style="margin:0;border-radius:0" hidden></div>
   <div id="rolleBanner" class="hinweis" style="margin:0;border-radius:0;background:#eef6ff" hidden></div>
   <main>
-    <nav>
-      <button data-tab="radar" class="aktiv">Radar</button>
-      <button data-tab="plan">Redaktionsplan & Termine</button>
-      <button data-tab="entwuerfe">Entwürfe</button>
-      <button data-tab="kontakte">Medienkontakte</button>
-      <button data-tab="verteiler">Verteiler</button>
-      <button data-tab="einstellungen">Einstellungen</button>
-    </nav>
-    <section id="tab-radar">
+    <section id="tab-heute">
+      <div id="heuteKopf"></div>
+      <div id="ebenenKasten3"></div>
+      <div id="heuteStatus" class="klein" role="status"></div>
+      <div id="heuteInhalt"><div class="leer">Lädt …</div></div>
+    </section>
+    <section id="tab-leute" hidden>
+      <h1 class="seitentitel">Leute</h1>
+      <div class="karte" id="karteAntraege" hidden>
+        <h3 style="margin-top:0">Anträge</h3>
+        <p class="klein" style="margin-top:0">Anträge für eure Einheit und die Einheiten darunter. Wer freigeschaltet wird, bekommt eine Mail.</p>
+        <div id="antragListe" class="klein"></div>
+      </div>
+      <div class="karte" id="karteZugaenge" hidden>
+        <h3 style="margin-top:0">Nutzer·innen & Zugänge</h3>
+        <p class="klein" style="margin-top:0">Admins sehen hier die Leute ihrer Einheit und der Einheiten darunter. Eine Person kann für mehrere Einheiten zuständig sein – Einheiten dazugeben, Rollen ändern oder Zugänge entfernen. <b>Admin</b> = darf auch Leute verwalten, <b>Redaktion</b> = schreibt und verschickt, <b>nur Lesen</b> = sieht alles, ändert nichts.</p>
+        <form id="zgMailForm" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:6px 0">
+          <input id="zgMail" type="email" placeholder="Mail-Adresse der Person" required style="min-width:240px">
+          <select id="zgMailOrg"></select>
+          <select id="zgMailRolle"><option value="redaktion">Redaktion</option><option value="admin">Admin</option><option value="lesen">nur Lesen</option></select>
+          <button class="primar verwalten">Person dazugeben</button> <span id="zgMailStatus" class="klein"></span>
+        </form>
+        <div id="zugangListe" class="klein"></div>
+      </div>
+    </section>
+    <section id="tab-radar" hidden>
       <div class="hinweis zeile">
         <span class="klein">Läufe werktags 7:00 und 14:00, am Wochenende 9:00. Angezeigt: die letzten 3 Tage für diese Einheit.</span>
         <span style="display:flex;gap:10px;align-items:center"><label class="klein"><input type="checkbox" id="radarHg"> auch Hintergrund</label><button id="radarJetzt" class="primar">Radar jetzt</button></span>
@@ -285,22 +383,6 @@
         <p class="klein" style="margin-top:0">Ist nichts angehakt, arbeiten alle Einheiten unabhängig – wie bisher. Einstellen können das nur Admins dieser Ebene.</p>
         <div id="ebInhalt" class="klein"></div>
       </div>
-      <div class="karte" id="karteAntraege" hidden>
-        <h3 style="margin-top:0">Zugangsanträge</h3>
-        <p class="klein" style="margin-top:0">Anträge für eure Einheit und die Einheiten darunter. Wer freigeschaltet wird, bekommt eine Mail.</p>
-        <div id="antragListe" class="klein"></div>
-      </div>
-      <div class="karte" id="karteZugaenge" hidden>
-        <h3 style="margin-top:0">Nutzer·innen & Zugänge</h3>
-        <p class="klein" style="margin-top:0">Admins sehen hier die Leute ihrer Einheit und der Einheiten darunter. Eine Person kann für mehrere Einheiten zuständig sein – Einheiten dazugeben, Rollen ändern oder Zugänge entfernen. <b>Admin</b> = darf auch Leute verwalten, <b>Redaktion</b> = schreibt und verschickt, <b>nur Lesen</b> = sieht alles, ändert nichts.</p>
-        <form id="zgMailForm" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:6px 0">
-          <input id="zgMail" type="email" placeholder="Mail-Adresse der Person" required style="min-width:240px">
-          <select id="zgMailOrg"></select>
-          <select id="zgMailRolle"><option value="redaktion">Redaktion</option><option value="admin">Admin</option><option value="lesen">nur Lesen</option></select>
-          <button class="primar verwalten">Person dazugeben</button> <span id="zgMailStatus" class="klein"></span>
-        </form>
-        <div id="zugangListe" class="klein"></div>
-      </div>
       <div class="karte" id="karteSystemPf" hidden>
         <h3 style="margin-top:0">System-Postfach (nur Super-Admin)</h3>
         <p class="klein" style="margin-top:0">Systemmails (neue Zugangsanträge, Freischaltungen) gehen über das Bund-Postfach. Fällt das aus, springt dieses Postfach ein – sonst nie das Postfach einer anderen Einheit.</p>
@@ -364,7 +446,7 @@ const sb = createClient('https://jxigkyyfuruwzljybvcy.supabase.co', 'sb_publisha
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
 const zeit = (t) => t ? new Date(t).toLocaleString('de-AT', { weekday:'short', day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit' }) : '';
-let einheiten = [], gebietName = {}, adminOrgs = new Set(), ansichtRolle = null, rechte = null;
+let einheiten = [], gebietName = {}, adminOrgs = new Set(), ansichtRolle = null, rechte = null, istSuperEcht = false;
 // Rechte in der gewählten Einheit -> Oberfläche (nur Lesen blendet Knöpfe aus)
 async function rechteLaden(org) {
   let r = (await sb.rpc('meine_rechte', { p_org: org })).data || { schreiben: false, verwalten: false, rolle: 'lesen' };
@@ -376,8 +458,8 @@ async function rechteLaden(org) {
   $('rolleBanner').innerHTML = r.verwalten
     ? '<b>Hier nur lesen:</b> In dieser Einheit seht ihr alles, schreibt und verschickt aber nicht selbst. Leute verwalten geht unter Einstellungen.'
     : '<b>Nur lesen:</b> Du siehst hier alles, kannst aber nichts ändern oder verschicken. Mehr Rechte vergibt ein Admin deiner Einheit.';
-  const aktiv = document.querySelector('nav button.aktiv')?.dataset.tab;
-  if (!r.schreiben && (aktiv === 'verteiler' || (aktiv === 'einstellungen' && !r.verwalten))) tabZeigen('radar');
+  const aktiv = document.querySelector('#hauptnav button.aktiv')?.dataset.tab || sessionStorage.getItem('tabJetzt');
+  if (!r.schreiben && (aktiv === 'verteiler' || (aktiv === 'einstellungen' && !r.verwalten))) tabZeigen('heute');
 }
 // Einheiten gruppiert: Bund, dann je Land das Land und seine Gruppen
 function einheitOptionen(liste, sel, praefix = '') {
@@ -412,8 +494,9 @@ async function start() {
   adminOrgs = new Set((ao || []).map((x) => typeof x === 'string' ? x : Object.values(x)[0]));
   // Super-Admin: „Ansicht als“ – zeigt die App so, wie die Admins einer Einheit sie sehen (nur Oberfläche, Rechte bleiben)
   let ansicht = null; try { ansicht = sessionStorage.getItem('ansichtAls'); ansichtRolle = sessionStorage.getItem('ansichtRolle') || 'admin'; } catch {}
+  istSuperEcht = !!su;
   if (su) {
-    $('ansicht').hidden = false;
+    $('superBox').hidden = false; $('ansicht').hidden = false;
     $('ansicht').innerHTML = '<option value="">Ansicht: alles (Super-Admin)</option>' + einheitOptionen(einheiten, ansicht, 'Ansicht als ');
   }
   if (su && ansicht && einheiten.some((o) => o.id === ansicht)) {
@@ -433,13 +516,16 @@ async function start() {
   if (gemerkt && einheiten.some((o) => o.id === gemerkt)) $('einheit').value = gemerkt;
   laden();
   try { const tab = sessionStorage.getItem('tab'); if (tab) { sessionStorage.removeItem('tab'); tabZeigen(tab); } } catch {}
+  $('menuKnopf').textContent = (session.user.email || '?').slice(0, 2).toUpperCase();
 }
 
 async function laden() {
   const org = $('einheit').value;
   try { localStorage.setItem('einheit', org); } catch {}
   $('entwurf').hidden = true;
-  rechteLaden(org); kontingent(org); radar(org); plan(org); entwuerfe(org); einstellungen(org); verteilerLaden(org); ebenenKasten(org);
+  geladenFuer = {};
+  rechteLaden(org); kontingent(org); ebenenKasten(org); leuteZaehlen();
+  tabLaden(document.querySelector('#hauptnav button.aktiv')?.dataset.tab || 'heute');
 }
 
 async function kontingent(org) {
@@ -469,6 +555,19 @@ async function vergleichZeigen() {
     <p><b>Top bei Gemini:</b> ${liste(v.top_gemini)}</p><p><b>Top bei Claude:</b> ${liste(v.top_claude)}</p>
     <p><b>Claude top, Gemini schwach:</b> ${liste(v.claude_top_gemini_schwach)}</p><p><b>Gemini top, Claude schwach:</b> ${liste(v.gemini_top_claude_schwach)}</p></details>`;
 }
+// Meldungen zu Themen bündeln (gleiche Geschichte = ein Thema), stärkste zuerst – für Radar und Heute
+function radarThemen(data) {
+  const wert = (m) => m.bewertung != null && m.bewertung > 0 ? m.bewertung : m.relevant === 'ja' ? 3 : 2;
+  // Gleiche Geschichte = ein Thema; ohne Geschichte nach Titelanfang bündeln
+  const schl = (m) => m.geschichte ? 'g:' + m.geschichte.toLowerCase() : 't:' + m.titel.toLowerCase().replace(/[^a-zäöüß0-9 ]/g, '').split(' ').filter((w) => w.length > 3).slice(0, 4).join(' ');
+  const gruppen = new Map();
+  for (const m of data) { const k = schl(m); if (!gruppen.has(k)) gruppen.set(k, []); gruppen.get(k).push(m); }
+  return [...gruppen.values()].map((ms) => {
+    ms.sort((a, b) => wert(b) - wert(a) || new Date(b.datum || b.eingang) - new Date(a.datum || a.eingang));
+    const top = ms[0], w = Math.max(...ms.map(wert)), wie = ms.some((m) => m.wie === 'Ort') ? 'Ort' : ms.some((m) => m.wie === 'Region') ? 'Region' : ms.every((m) => m.wie === 'sonst') ? 'sonst' : null;
+    return { ms, top, w, wie, titel: top.geschichte || top.titel, feld: RFELD(top.thema), neu: Math.max(...ms.map((m) => +new Date(m.datum || m.eingang))), winkel: ms.find((m) => m.winkel)?.winkel };
+  }).sort((a, b) => b.w - a.w || (a.wie === 'sonst') - (b.wie === 'sonst') || b.ms.length - a.ms.length || b.neu - a.neu);
+}
 async function radar(org) {
   $('radarListe').innerHTML = '<div class="leer">Lädt …</div>';
   const vgl = await vergleichZeigen().catch(() => '');
@@ -477,16 +576,7 @@ async function radar(org) {
   if (error) { $('radarListe').innerHTML = `<div class="karte fehler">${esc(error.message)}</div>`; return; }
   let hg = false; try { hg = localStorage.getItem('radarHg') === '1'; } catch {}
   $('radarHg').checked = hg;
-  const wert = (m) => m.bewertung != null && m.bewertung > 0 ? m.bewertung : m.relevant === 'ja' ? 3 : 2;
-  // Gleiche Geschichte = ein Thema; ohne Geschichte nach Titelanfang bündeln
-  const schl = (m) => m.geschichte ? 'g:' + m.geschichte.toLowerCase() : 't:' + m.titel.toLowerCase().replace(/[^a-zäöüß0-9 ]/g, '').split(' ').filter((w) => w.length > 3).slice(0, 4).join(' ');
-  const gruppen = new Map();
-  for (const m of data) { const k = schl(m); if (!gruppen.has(k)) gruppen.set(k, []); gruppen.get(k).push(m); }
-  let themen = [...gruppen.values()].map((ms) => {
-    ms.sort((a, b) => wert(b) - wert(a) || new Date(b.datum || b.eingang) - new Date(a.datum || a.eingang));
-    const top = ms[0], w = Math.max(...ms.map(wert)), wie = ms.some((m) => m.wie === 'Ort') ? 'Ort' : ms.some((m) => m.wie === 'Region') ? 'Region' : ms.every((m) => m.wie === 'sonst') ? 'sonst' : null;
-    return { ms, top, w, wie, titel: top.geschichte || top.titel, feld: RFELD(top.thema), neu: Math.max(...ms.map((m) => +new Date(m.datum || m.eingang))), winkel: ms.find((m) => m.winkel)?.winkel };
-  }).sort((a, b) => b.w - a.w || (a.wie === 'sonst') - (b.wie === 'sonst') || b.ms.length - a.ms.length || b.neu - a.neu);
+  let themen = radarThemen(data);
   const versteckt = themen.filter((t) => t.w <= 2).length;
   if (!hg) themen = themen.filter((t) => t.w >= 3);
   if (!themen.length) { $('radarListe').innerHTML = `<div class="leer">${data.length ? 'Keine starken Themen in den letzten 3 Tagen. „auch Hintergrund“ zeigt ' + versteckt + ' weitere.' : 'Noch keine Meldungen für diese Einheit. Der nächste Lauf füllt die Liste.'}</div>`; return; }
@@ -513,6 +603,59 @@ async function radar(org) {
     (sonst.length ? `<details style="margin:14px 0"><summary style="font-weight:600;cursor:pointer">Was sonst bewegt – Land & bundesweit <span class="klein">(${sonst.length})</span></summary><p class="klein">Starke Themen ohne direkten Bezug zu eurem Gebiet – oft lohnt ein Lokalbezug.</p>${sonst.map(karte).join('')}</details>` : '') +
     (!hg && versteckt ? `<p class="klein">${versteckt} schwächere Themen ausgeblendet – „auch Hintergrund“ zeigt sie.</p>` : '');
 }
+
+// ---------- Heute: was jetzt eure Hand braucht ----------
+async function heute(org) {
+  const t0 = new Date(); t0.setHours(0, 0, 0, 0);
+  const iso = (d) => d.toISOString().slice(0, 10), bis = new Date(t0.getTime() + 7 * 864e5);
+  const [r, a, p, t, po] = await Promise.all([
+    sb.rpc('radar_fuer', { p_org: org, p_tage: 3 }),
+    sb.from('aussendung').select('id,titel,status,erstellt_am').eq('organisation_id', org).in('status', ['entwurf', 'in_freigabe', 'zurueck', 'freigegeben']).order('erstellt_am', { ascending: false }).limit(6),
+    sb.from('plan_eintrag').select('id,datum,titel,art,status,automatisch,aussendung_id,website_am,aussendung:aussendung_id(website_am)').eq('organisation_id', org).neq('status', 'verworfen').gte('datum', iso(new Date(t0.getTime() - 30 * 864e5))).lte('datum', iso(bis)).order('datum'),
+    sb.from('termin').select('id,beginn,ganztags,titel,ort,art').eq('organisation_id', org).gte('beginn', t0.toISOString()).lte('beginn', bis.toISOString()).order('beginn').limit(20),
+    sb.rpc('plan_oben', { p_org: org })]);
+  if ($('einheit').value !== org) return;
+  const name = (await sb.auth.getUser()).data?.user?.user_metadata?.name?.split(' ')[0] || '';
+  const themen = radarThemen(r.data || []).filter((x) => x.w >= 3);
+  const fuer = themen.filter((x) => x.wie !== 'sonst').slice(0, 2), sonst = themen.filter((x) => !fuer.includes(x)).slice(0, 4);
+  const arbeit = a.data || [];
+  const STA = { entwurf: ['Entwurf', ''], in_freigabe: ['Wartet auf Freigabe', 'gelb'], zurueck: ['Änderung gewünscht', 'gelb'], freigegeben: ['Freigegeben – bereit zum Versand', 'gruen'] };
+  const kommend = [
+    ...(p.data || []).filter((x) => x.datum >= iso(t0) && x.status !== 'versendet' && !(x.automatisch && x.status === 'geplant' && /\(frei/.test(x.titel))).map((x) => ({ d: x.datum, text: x.titel, art: ART[x.art] || '' })),
+    ...(t.data || []).map((x) => ({ d: x.beginn.slice(0, 10), text: x.titel + (x.ganztags ? '' : ', ' + new Date(x.beginn).toLocaleTimeString('de-AT', { hour: '2-digit', minute: '2-digit' }) + ' Uhr'), art: 'Termin' })),
+    ...(po.data || []).filter((x) => x.datum && x.datum >= iso(t0) && x.datum <= iso(bis)).map((x) => ({ d: x.datum, text: x.titel, art: x.einheit, oben: true }))
+  ].sort((x, y) => x.d.localeCompare(y.d)).slice(0, 8);
+  const ohneWeb = (p.data || []).filter((x) => x.status === 'versendet' && !x.website_am && !x.aussendung?.website_am && x.datum >= '2026-12-30');
+  const tag = (d) => new Date(d + 'T12:00:00').toLocaleDateString('de-AT', { weekday: 'short', day: 'numeric', month: 'numeric' });
+  const zahlen = [fuer.length ? `${fuer.length} ${fuer.length === 1 ? 'Thema' : 'Themen'} für euch` : 'heute kein starkes Thema für euch', arbeit.length ? `${arbeit.length} in Arbeit` : ''].filter(Boolean).join(' · ');
+  $('heuteKopf').innerHTML = `<h1 class="seitentitel">${name ? 'Hallo ' + esc(name) : 'Heute'}</h1><p class="untertitel">${new Date().toLocaleDateString('de-AT', { weekday: 'long', day: 'numeric', month: 'long' })} · ${zahlen}</p>`;
+  const themaKarte = (x) => `<div class="karte gross">
+      <div class="ueber rot">Für euch heute${x.wie === 'Ort' ? ' · bei euch' : x.wie === 'Region' ? ' · eure Region' : ''}</div>
+      <h2>${esc(x.titel)}</h2>
+      ${x.winkel ? `<p>${esc(x.winkel)}</p>` : x.top.begruendung ? `<p>${esc(x.top.begruendung)}</p>` : ''}
+      <div class="aktionen"><button class="primar" data-schreiben="${x.top.id}">Aussendung schreiben</button><span class="klein" style="margin-left:auto">${esc(x.top.quelle || '')} · ${zeit(x.top.datum || x.top.eingang)}${x.ms.length > 1 ? ' · ' + x.ms.length + ' Meldungen' : ''}</span></div>
+    </div>`;
+  $('heuteInhalt').innerHTML = `<div class="heute">
+    <div class="spalte">
+      ${fuer.length ? fuer.map(themaKarte).join('') : `<div class="karte leise">Heute kein starkes Thema direkt für euch. <a href="#" data-geh="radar">Im Radar nachsehen</a> oder unten bei „Was sonst bewegt“.</div>`}
+      ${sonst.length ? `<div class="karte liste"><div class="ueber">Was sonst bewegt</div>${sonst.map((x) => `<a href="#" data-geh="radar" class="listenzeile"><span>${esc(x.titel)}</span><span class="klein">${x.wie === 'sonst' ? 'Land / Bund' : 'bei euch'} · ${x.ms.length} ${x.ms.length === 1 ? 'Meldung' : 'Meldungen'}</span></a>`).join('')}<a href="#" data-geh="radar" class="listenzeile mehr">Ganzen Radar ansehen →</a></div>` : ''}
+    </div>
+    <div class="spalte schmal">
+      ${ohneWeb.map((x) => `<div class="hinweisbox"><span>„${esc(x.titel)}“ ist versendet – schon auf der Website?</span><button data-website="${x.aussendung_id || ''}" data-website-plan="${x.id}">Ist online</button></div>`).join('')}
+      <div class="karte"><div class="ueber">In Arbeit</div>
+        ${arbeit.length ? arbeit.map((x) => `<a href="#" class="arbeit" data-oeffnen-a="${x.id}"><b>${esc(x.titel)}</b><span class="status ${STA[x.status]?.[1] || ''}">${STA[x.status]?.[0] || esc(x.status)}</span></a>`).join('') : '<p class="klein" style="margin:0">Nichts offen. Neue Aussendung unter <a href="#" data-geh="entwuerfe">Aussendungen</a>.</p>'}
+      </div>
+      <div class="karte"><div class="ueber">Nächste 7 Tage</div>
+        ${kommend.length ? kommend.map((x) => `<div class="termin${x.oben ? ' oben' : ''}"><b>${tag(x.d)}</b><span>${esc(x.text)}${x.art ? ` <span class="klein">· ${esc(x.art)}</span>` : ''}</span></div>`).join('') : '<p class="klein" style="margin:0">Nichts eingetragen.</p>'}
+        <a href="#" data-geh="plan" class="mehr">Ganzer Plan →</a>
+      </div>
+    </div></div>`;
+}
+$('tab-heute').addEventListener('click', (e) => {
+  const g = e.target.closest('[data-geh]'); if (g) { e.preventDefault(); tabZeigen(g.dataset.geh); window.scrollTo({ top: 0 }); return; }
+  const o = e.target.closest('[data-oeffnen-a]'); if (o) { e.preventDefault(); oeffnen(o.dataset.oeffnenA); return; }
+  if (e.target.dataset.schreiben) schreiben({ meldung_id: e.target.dataset.schreiben }, e.target, 'heuteStatus');
+});
 $('radarHg').addEventListener('change', () => { try { localStorage.setItem('radarHg', $('radarHg').checked ? '1' : '0'); } catch {} radar($('einheit').value); });
 
 const ART = { aktuell:'Aktuell', aussendung:'Aussendung', pressetermin:'Pressetermin', einladung:'Einladung', nachbericht:'Nachbericht', kampagne:'Kampagne', reportage:'Reportage', meinbezirk:'meinBezirk' };
@@ -843,7 +986,7 @@ $('neuPwForm').addEventListener('submit', async (e) => {
 $('logoStart').addEventListener('click', (e) => {
   e.preventDefault();
   $('entwurf').hidden = true; $('vtDetail').hidden = true; if ($('eigenKarte')) $('eigenKarte').hidden = true;
-  tabZeigen('radar'); window.scrollTo({ top: 0, behavior: 'smooth' }); radar($('einheit').value);
+  tabZeigen('heute'); window.scrollTo({ top: 0, behavior: 'smooth' }); tabLaden('heute', true);
 });
 $('ansichtRolle').addEventListener('change', () => { try { sessionStorage.setItem('ansichtRolle', $('ansichtRolle').value); } catch {} location.reload(); });
 $('ansicht').addEventListener('change', () => { try { $('ansicht').value ? sessionStorage.setItem('ansichtAls', $('ansicht').value) : sessionStorage.removeItem('ansichtAls'); } catch {} location.reload(); });
@@ -855,18 +998,30 @@ $('einheit').addEventListener('change', () => {
   }
   try {
     localStorage.setItem('einheit', $('einheit').value);
-    sessionStorage.setItem('tab', document.querySelector('nav button.aktiv')?.dataset.tab || 'radar');
+    sessionStorage.setItem('tab', document.querySelector('#hauptnav button.aktiv')?.dataset.tab || 'heute');
   } catch {}
   location.reload();
 });
-document.querySelectorAll('nav button').forEach((b) => b.addEventListener('click', () => {
-  document.querySelectorAll('nav button').forEach((x) => x.classList.toggle('aktiv', x === b));
-  tabZeigen(b.dataset.tab);
-}));
+document.addEventListener('click', (e) => {
+  const b = e.target.closest && e.target.closest('#hauptnav button[data-tab], .menu-box button[data-tab]'); if (!b) return;
+  $('menu').open = false; tabZeigen(b.dataset.tab);
+});
+// Jeder Bereich lädt erst, wenn er geöffnet wird (und nur einmal pro Einheit)
+const TABS = ['heute', 'radar', 'plan', 'entwuerfe', 'kontakte', 'leute', 'verteiler', 'einstellungen'];
+let geladenFuer = {};
+const LADER = { heute: (o) => heute(o), radar: (o) => radar(o), plan: (o) => plan(o), entwuerfe: (o) => entwuerfe(o), verteiler: (o) => verteilerLaden(o),
+  einstellungen: (o) => einstellungen(o), leute: () => { antraegeLaden(); zugaengeLaden(); }, kontakte: () => kontakteLaden() };
+function tabLaden(tab, neu) {
+  const org = $('einheit').value; if (!org) return;
+  if (!neu && geladenFuer[tab] === org && tab !== 'kontakte') return;
+  geladenFuer[tab] = org; LADER[tab]?.(org);
+}
 function tabZeigen(tab) {
-  document.querySelectorAll('nav button').forEach((x) => x.classList.toggle('aktiv', x.dataset.tab === tab));
-  ['radar', 'plan', 'entwuerfe', 'kontakte', 'verteiler', 'einstellungen'].forEach((n) => $('tab-' + n).hidden = n !== tab);
-  if (tab === 'kontakte') kontakteLaden();
+  if (!TABS.includes(tab)) tab = 'heute';
+  document.querySelectorAll('#hauptnav button').forEach((x) => x.classList.toggle('aktiv', x.dataset.tab === tab));
+  TABS.forEach((n) => { if ($('tab-' + n)) $('tab-' + n).hidden = n !== tab; });
+  try { sessionStorage.setItem('tabJetzt', tab); } catch {}
+  tabLaden(tab);
 }
 $('radarJetzt').addEventListener('click', async () => {
   const org = $('einheit').value, k = $('radarJetzt');
@@ -1807,11 +1962,7 @@ async function vorlageLaden(org, behalten) {
   sigFormular(sigListe.find((x) => x.id === sigAktiv));
   $('mvStatus').innerHTML = data?.text ? '' : '<span class="fehler">Begleittext fehlt noch.</span>';
   if (istSuper) superKarte();
-  else {
-    ['karteSigVorlage', 'karteSystemPf'].forEach((id) => { $(id).hidden = true; });
-    if (adminOrgs.size) { antraegeLaden(); zugaengeLaden(); }
-    else ['karteAntraege', 'karteZugaenge', 'antragHinweis'].forEach((id) => { $(id).hidden = true; });
-  }
+  else ['karteSigVorlage', 'karteSystemPf'].forEach((id) => { $(id).hidden = true; });
   return data;
 }
 $('sigWahl').addEventListener('change', () => { sigAktiv = $('sigWahl').value; sigFormular(sigListe.find((x) => x.id === sigAktiv)); });
@@ -1838,7 +1989,14 @@ async function antraegeLaden() {
         <button class="primar verwalten" data-ag-ja="${a.id}">Freischalten</button> <button data-ag-nein="${a.id}">Ablehnen</button>`
         : a.status === 'freigeschaltet' ? `✓ freigeschaltet: ${esc(einheiten.find((o) => o.id === a.organisation_id)?.name || '')} (${ROL[a.rolle] || a.rolle || ''})` : '✗ abgelehnt'}</div>`).join('');
 }
-$('antragHinweis').addEventListener('click', (e) => { e.preventDefault(); tabZeigen('einstellungen'); $('karteAntraege').scrollIntoView({ behavior: 'smooth' }); });
+$('antragHinweis').addEventListener('click', (e) => { e.preventDefault(); tabZeigen('leute'); });
+// Zähler offener Anträge am Menüpunkt „Leute“ (nur Admins)
+async function leuteZaehlen() {
+  const nav = document.querySelector('#hauptnav [data-tab="leute"]'); nav.hidden = !adminOrgs.size; if (!adminOrgs.size) return;
+  const { data } = await sb.from('zugang_antrag').select('wunsch_org,status').eq('status', 'offen');
+  const n = (data || []).filter((a) => a.wunsch_org ? adminOrgs.has(a.wunsch_org) : istSuperEcht).length;
+  $('leuteZahl').hidden = !n; $('leuteZahl').textContent = n;
+}
 $('antragListe').addEventListener('click', async (e) => {
   const id = e.target.dataset.agJa || e.target.dataset.agNein; if (!id) return;
   const ja = !!e.target.dataset.agJa;
@@ -1923,7 +2081,7 @@ $('formSystemPf').addEventListener('submit', async (e) => {
 });
 async function superKarte() {
   $('karteSigVorlage').hidden = false;
-  antraegeLaden(); zugaengeLaden();   // System-Postfach (Ersatz) bewusst nicht genutzt – Systemmails nur über das Bund-Postfach
+  // System-Postfach (Ersatz) bewusst nicht genutzt – Systemmails nur über das Bund-Postfach
   if (!$('svHtml').dataset.geladen) { $('svHtml').value = sigVorlage; $('svHtml').dataset.geladen = '1'; }
   $('svFrei').innerHTML = einheiten.map((o) => `<label class="klein" style="display:block"><input type="checkbox" data-sigfrei="${o.id}" ${sigFrei.has(o.id) ? 'checked' : ''}> ${esc(o.name)}</label>`).join('');
 }
@@ -2107,7 +2265,7 @@ $('entwurf').addEventListener('click', async (e) => {
 function hinweisMail(art, id) { sb.functions.invoke('antrag', { body: { aktion: 'ebenen', art, id } }).catch(() => {}); }
 // Gelber Kasten oben im Redaktionsplan und in den Entwürfen: Vorlagen von oben, Freigabe-Anfragen von unten
 async function ebenenKasten(org) {
-  $('ebenenKasten').innerHTML = ''; $('ebenenKasten2').innerHTML = '';
+  $('ebenenKasten').innerHTML = ''; $('ebenenKasten2').innerHTML = ''; $('ebenenKasten3').innerHTML = '';
   const [{ data: vl }, { data: an }] = await Promise.all([sb.rpc('vorlagen_fuer', { p_org: org }), sb.rpc('sperre_anfragen_fuer', { p_org: org })]);
   if ($('einheit').value !== org) return;
   const offeneV = (vl || []).filter((z) => z.status === 'offen');
@@ -2118,7 +2276,7 @@ async function ebenenKasten(org) {
       <b>Freigabe-Anfrage von ${esc(x.einheit)}</b> zum gesperrten Thema „${esc(x.thema)}“: ${esc(x.titel)}${x.kommentar ? ' <span class="klein">– „' + esc(x.kommentar) + '“</span>' : ''}
       <details style="margin:6px 0"><summary class="klein">Text lesen</summary><div style="white-space:pre-wrap;background:#fff;color:#222;padding:8px;border-radius:6px;max-height:320px;overflow:auto;margin-top:4px">${esc(x.text || '')}</div></details>
       <input data-sa-antwort="${x.id}" placeholder="Kommentar (optional)" style="min-width:220px"> <button class="primar" data-sa-frei="${x.id}">Freigeben</button> <button data-sa-nein="${x.id}">Ablehnen</button></div>`).join('');
-  $('ebenenKasten').innerHTML = h; $('ebenenKasten2').innerHTML = h;
+  $('ebenenKasten').innerHTML = h; $('ebenenKasten2').innerHTML = h; $('ebenenKasten3').innerHTML = h;
 }
 async function ebenenKastenKlick(e) {
   const d = e.target.dataset;
