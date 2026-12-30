@@ -1651,14 +1651,16 @@ function poolZeichnen() {
   };
   const gruppe = (titel, hilfe, inhalt, offen0 = true) => inhalt ? `<details ${offen0 ? 'open' : ''} style="margin:6px 0"><summary><b>${titel}</b> <span class="klein">${hilfe}</span></summary><div style="margin:4px 0 0 4px">${inhalt}</div></details>` : '';
   const v = d.vorschlag;
-  const kern = v.kern.map((id) => zeile(id, true)).join(''), empf = v.empfohlen.map((id) => zeile(id, true)).join('');
-  const grenz = v.grenzfall.map((g) => zeile(g.id, false, g.grund)).join('');
+  const gr = v.gruende || {}, nachMedium = (ids) => [...ids].sort((a, b) => ((k.get(a)?.stern ? '0' : '1') + (k.get(a)?.medium || '')).localeCompare((k.get(b)?.stern ? '0' : '1') + (k.get(b)?.medium || ''), 'de'));
+  const kern = nachMedium(v.kern).map((id) => zeile(id, true, gr[id])).join(''), empf = nachMedium(v.empfohlen).map((id) => zeile(id, true, gr[id])).join('');
+  const gm = new Map(v.grenzfall.map((g) => [g.id, g.grund])), grenz = nachMedium([...gm.keys()]).map((id) => zeile(id, false, gm.get(id))).join('');
+  const RN = { lokales: 'Lokales', politik: 'Politik', wirtschaft: 'Wirtschaft', soziales: 'Soziales', wohnen_umwelt: 'Wohnen/Umwelt', kultur_bildung: 'Kultur/Bildung', international: 'International' };
   poolIntern = d.kandidaten.filter((x) => x.intern && x.ok).map((x) => x.kontakt_id);
   const rest = d.kandidaten.filter((x) => x.ok && !x.intern && !gezeigt.has(x.kontakt_id));
   const nicht = d.kandidaten.filter((x) => !x.ok);
-  $('ePool').innerHTML = `${d.ki_fehlt ? `<div class="warn" style="background:#fff3cd;color:#7a5b00;margin:0 0 6px">Die KI ist gerade nicht erreichbar – das ist eine <b>Vorauswahl nach festen Regeln</b> (euer Gebiet, euer Land, ⭐, „nimmt Lokales“). Bitte kurz drüberschauen. <a href="#" data-pool-neu>KI nochmal versuchen</a></div>` : ''}
+  $('ePool').innerHTML = `${d.ki_fehlt ? `<div class="warn" style="background:#fff3cd;color:#7a5b00;margin:0 0 6px">Die KI ist gerade nicht erreichbar – das Thema wurde nach Stichworten erkannt, die Auswahl folgt denselben festen Regeln. Bitte kurz drüberschauen. <a href="#" data-pool-neu>KI nochmal versuchen</a></div>` : ''}
     <p style="margin:4px 0"><b id="ePoolZahl"></b> <span class="klein">· ${v.kern.length} sicher, ${v.empfohlen.length} mit guter Chance${v.grenzfall.length ? `, ${v.grenzfall.length} Grenzfälle nicht angehakt` : ''}</span></p>
-    ${v.einschaetzung ? `<p class="klein" style="margin:0 0 6px"><b>Warum diese Auswahl:</b> ${esc(v.einschaetzung)}</p>` : ''}
+    ${v.thema ? `<p class="klein" style="margin:0 0 6px"><b>Thema:</b> ${v.thema.ressorts.map((r) => esc(RN[r] || r)).join(' + ')}${v.thema.gross ? ' · <b>über euer Gebiet hinaus wichtig</b>' : ''}${v.einschaetzung ? ' – ' + esc(v.einschaetzung) : ''}</p>` : v.einschaetzung ? `<p class="klein" style="margin:0 0 6px"><b>Warum diese Auswahl:</b> ${esc(v.einschaetzung)}</p>` : ''}
     <details id="ePoolListe" ${poolListeOffen ? 'open' : ''} style="margin:6px 0"><summary class="klein" style="cursor:pointer">Empfänger ansehen und ändern</summary>
     ${gruppe('Kern', '– bringen das sicher', kern)}${gruppe('Empfohlen', '– gute Chance', empf)}${gruppe('Grenzfälle', '– nur wenn ihr wollt', grenz, false)}
     <details style="margin:6px 0"><summary class="klein">Weitere aus dem Pool hinzufügen (${rest.length})</summary>
