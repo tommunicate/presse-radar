@@ -172,9 +172,10 @@
           <label class="klein"><input type="checkbox" id="mkIntern"> intern zeigen</label>
           <label class="klein"><input type="checkbox" id="mkAb"> abgemeldete/aussortierte zeigen</label>
         </span>
-        <button id="mkNeu">+ Kontakt anlegen</button>
+        <span style="display:flex;gap:6px"><button id="mkNeu">+ Kontakt anlegen</button><button id="mkImportBtn" title="Liste aus Excel oder CSV in den Pool übernehmen – ihr ordnet die Spalten selbst zu">CSV/Excel hochladen</button></span>
       </div>
       <p class="klein" style="margin:4px 0 8px">Ein gemeinsamer Pool für die ganze KPÖ – jede Mail-Adresse gibt es nur einmal. ☆ anklicken = für eure Einheit wichtig. Bevor ihr jemanden anruft oder anschreibt: Karte öffnen und schauen, ob gerade jemand anderer dran ist. Danach „Kontakt erfassen“, damit die anderen es sehen.</p>
+      <div id="mkImport" class="karte" hidden></div>
       <div id="mkKarte" class="karte" hidden></div>
       <div id="mkStatus" class="klein" role="status"></div>
       <div id="mkListe"></div>
@@ -2197,6 +2198,107 @@ $('mkListe').addEventListener('click', (e) => {
 });
 $('mkFaellig').addEventListener('click', (e) => { if (e.target.dataset.mkOeffnen) { e.preventDefault(); kontaktKarte(e.target.dataset.mkOeffnen); } });
 $('mkNeu').addEventListener('click', () => kontaktKarte(null));
+// ---------- Kontakte aus CSV/Excel in den Pool (Spalten-Maske) ----------
+const PI_FELDER = [
+  ['email', 'E-Mail *', ['mail', 'e-mail', 'email', 'e-mail-adresse', 'mailadresse', 'emailadresse', 'e-mail adresse']],
+  ['anrede', 'Anrede', ['anrede', 'salutation', 'briefanrede']],
+  ['vorname', 'Vorname', ['vorname', 'first name', 'firstname']],
+  ['nachname', 'Nachname', ['nachname', 'familienname', 'zuname', 'last name', 'lastname']],
+  ['name', 'Name (ganz)', ['name', 'vollständiger name', 'kontakt', 'ansprechperson', 'person']],
+  ['medium', 'Medium', ['medium', 'redaktion', 'medien', 'zeitung', 'outlet', 'firma', 'organisation']],
+  ['ressort', 'Ressort', ['ressort', 'bereich', 'themen', 'thema', 'abteilung']],
+  ['telefon', 'Telefon', ['telefon', 'telefonnummer', 'tel', 'tel.', 'handy', 'mobil', 'phone']],
+  ['reichweite', 'Reichweite', ['reichweite', 'ebene']],
+  ['land', 'Bundesland', ['bundesland', 'land', 'länder', 'bundesländer']]];
+const PI_LAND = [[/^w$|wien/i, 'W'], [/^n$|^nö$|nieder/i, 'N'], [/^o$|^oö$|ober/i, 'O'], [/^s$|salzburg/i, 'S'], [/^t$|tirol/i, 'T'], [/^v$|vorarlberg/i, 'V'], [/^k$|kärnten|kaernten/i, 'K'], [/^st$|steiermark/i, 'St'], [/^b$|burgenland/i, 'B']];
+const piLaender = (t) => [...new Set(String(t || '').split(/[,;/|+]|\bund\b/).map((x) => x.trim()).filter(Boolean).map((x) => (PI_LAND.find(([re]) => re.test(x)) || [])[1]).filter(Boolean))];
+const piReich = (t) => { t = String(t || '').toLowerCase(); return /bund|österreich|national|überregional/.test(t) ? 'bund' : /region/.test(t) ? 'region' : /bezirk|lokal|gemeinde|stadtteil/.test(t) ? 'bezirk' : /land/.test(t) ? 'land' : ''; };
+let piDaten = null;
+$('mkImportBtn').addEventListener('click', () => {
+  const box = $('mkImport'); box.hidden = !box.hidden; if (box.hidden) return;
+  piDaten = null;
+  box.innerHTML = `<div class="zeile"><h3 style="margin:0">Kontakte aus CSV oder Excel übernehmen</h3><button data-pi-zu>Schließen</button></div>
+    <p class="klein">Datei wählen, dann ordnet ihr die Spalten zu. Gleiche Mail-Adresse = gleicher Kontakt: Vorhandenes bleibt, nur leere Felder werden ergänzt. Reichweite und Bundesland teilt danach die KI ein, wenn sie in der Datei fehlen.</p>
+    <p><input id="piDatei" type="file" accept=".csv,.xlsx,.xls,.ods,.txt"></p><div id="piMaske"></div><div id="piStatus" class="klein" role="status"></div>`;
+  $('piDatei').addEventListener('change', piLesen);
+});
+$('mkImport').addEventListener('click', (e) => { if (e.target.closest('[data-pi-zu]')) { $('mkImport').hidden = true; } });
+async function piLesen() {
+  const datei = $('piDatei').files[0]; if (!datei) return;
+  $('piStatus').textContent = 'Liest die Datei …'; $('piMaske').innerHTML = '';
+  try {
+    const XLSX = await import('https://cdn.jsdelivr.net/npm/xlsx@0.18.5/+esm');
+    let wb;
+    if (/\.(csv|txt)$/i.test(datei.name)) {
+      const text = await datei.text(), erste = text.split(/\r?\n/)[0];
+      const fs = [';', ',', '\t'].sort((a, b) => erste.split(b).length - erste.split(a).length)[0];
+      wb = XLSX.read(text, { type: 'string', raw: true, FS: fs });
+    } else wb = XLSX.read(await datei.arrayBuffer());
+    const matrix = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: '' }).filter((z) => z.some((c) => String(c).trim()));
+    if (!matrix.length) throw new Error('Die Datei ist leer.');
+    const alleNamen = PI_FELDER.flatMap((f) => f[2]);
+    let ki = matrix.slice(0, 10).findIndex((z) => z.some((c) => alleNamen.includes(String(c).trim().toLowerCase())));
+    const ohneKopf = ki < 0;
+    if (ohneKopf) ki = -1;
+    const breite = Math.max(...matrix.map((z) => z.length));
+    const kopf = Array.from({ length: breite }, (_, i) => ohneKopf ? `Spalte ${String.fromCharCode(65 + (i % 26))}` : String(matrix[ki][i] ?? '').trim() || `Spalte ${i + 1}`);
+    const zeilen = matrix.slice(ki + 1);
+    const wahl = {};
+    for (const [f, , namen] of PI_FELDER) { const i = kopf.findIndex((c) => namen.includes(c.toLowerCase())); wahl[f] = i; }
+    if (wahl.email < 0) { // Spalte mit den meisten @
+      let best = -1, bestN = 0;
+      for (let i = 0; i < breite; i++) { const n = zeilen.slice(0, 50).filter((z) => /@/.test(String(z[i] ?? ''))).length; if (n > bestN) { best = i; bestN = n; } }
+      wahl.email = best;
+    }
+    piDaten = { kopf, zeilen, name: datei.name };
+    const beispiel = (i) => { const v = zeilen.find((z) => String(z[i] ?? '').trim()); return v ? String(v[i]).trim().slice(0, 40) : ''; };
+    $('piMaske').innerHTML = `<p class="klein">${zeilen.length} Zeilen gelesen${ohneKopf ? ' (keine Überschriften erkannt – Spalten nach Buchstaben)' : ''}. Ordnet zu, was in welcher Spalte steht:</p>
+      <div style="display:grid;grid-template-columns:max-content 1fr;gap:6px 10px;align-items:center;max-width:640px">${PI_FELDER.map(([f, label]) => `<label for="pi_${f}">${label}</label>
+        <select id="pi_${f}" data-pi-feld="${f}"><option value="-1">– nicht übernehmen –</option>${kopf.map((c, i) => `<option value="${i}" ${wahl[f] === i ? 'selected' : ''}>${esc(c)}${beispiel(i) ? ' – z. B. ' + esc(beispiel(i)) : ''}</option>`).join('')}</select>`).join('')}</div>
+      <p><label><input type="checkbox" id="piPrivat"> nur für ${esc(einheiten.find((o) => o.id === $('einheit').value)?.name || 'diese Einheit')} sichtbar (nicht im gemeinsamen Pool)</label></p>
+      <div id="piVorschau"></div>
+      <p><button class="primar" id="piLos" disabled>Übernehmen</button></p>`;
+    $('piMaske').querySelectorAll('[data-pi-feld]').forEach((el) => el.addEventListener('change', piVorschau));
+    $('piLos').addEventListener('click', piUebernehmen);
+    $('piStatus').textContent = ''; piVorschau();
+  } catch (x) { $('piStatus').innerHTML = '<span class="fehler">Fehler: ' + esc(x.message) + '</span>'; }
+}
+function piKontakte() {
+  const idx = Object.fromEntries(PI_FELDER.map(([f]) => [f, Number($('pi_' + f)?.value ?? -1)]));
+  const w = (z, f) => idx[f] >= 0 ? String(z[idx[f]] ?? '').trim() : '';
+  return piDaten.zeilen.map((z) => {
+    const email = w(z, 'email').replace(/^mailto:/i, '').replace(/^.*<([^>]+)>.*$/, '$1').trim().toLowerCase();
+    return { email, anrede: w(z, 'anrede'), vorname: w(z, 'vorname'), nachname: w(z, 'nachname'), name: w(z, 'name'), medium: w(z, 'medium'), ressort: w(z, 'ressort'),
+      telefon: w(z, 'telefon'), reichweite: piReich(w(z, 'reichweite')), laender: piLaender(w(z, 'land')) };
+  });
+}
+function piVorschau() {
+  if (!piDaten) return;
+  if (Number($('pi_email').value) < 0) { $('piVorschau').innerHTML = '<p class="fehler">Ohne Spalte für die E-Mail geht es nicht.</p>'; $('piLos').disabled = true; return; }
+  const ks = piKontakte(), gut = ks.filter((k) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(k.email));
+  const doppelt = gut.length - new Set(gut.map((k) => k.email)).size;
+  const imPool = new Set((mkDaten || []).map((k) => k.email)), schon = new Set(gut.filter((k) => imPool.has(k.email)).map((k) => k.email)).size;
+  $('piVorschau').innerHTML = `<p class="klein"><b>${gut.length - doppelt} Kontakte</b> mit gültiger Mail${schon ? `, davon ${schon} schon im Pool (werden nur ergänzt)` : ''}${ks.length - gut.length ? ` · ${ks.length - gut.length} Zeilen ohne gültige Mail werden übersprungen` : ''}${doppelt ? ` · ${doppelt} doppelte Zeilen` : ''}.</p>
+    <div style="overflow-x:auto"><table style="border-collapse:collapse;font-size:13px"><tr>${['E-Mail', 'Anrede', 'Name', 'Medium', 'Ressort', 'Telefon', 'Reichweite', 'Land'].map((h) => `<th style="text-align:left;padding:2px 8px;border-bottom:1px solid var(--ln)">${h}</th>`).join('')}</tr>
+    ${gut.slice(0, 5).map((k) => `<tr>${[k.email, k.anrede, k.name || [k.vorname, k.nachname].filter(Boolean).join(' '), k.medium, k.ressort, k.telefon, k.reichweite, k.laender.map((l) => LAND[l]).join(', ')].map((v) => `<td style="padding:2px 8px">${esc(v || '')}</td>`).join('')}</tr>`).join('')}</table></div>`;
+  $('piLos').disabled = !gut.length; $('piLos').textContent = `${gut.length - doppelt} Kontakte übernehmen`;
+}
+async function piUebernehmen() {
+  const ks = [...new Map(piKontakte().filter((k) => k.email).map((k) => [k.email, k])).values()];
+  $('piLos').disabled = true; $('piStatus').textContent = 'Übernimmt …';
+  let neu = 0, akt = 0, ung = 0;
+  try {
+    for (let i = 0; i < ks.length; i += 500) {
+      const { data, error } = await sb.rpc('pool_import', { p_org: $('einheit').value, p_kontakte: ks.slice(i, i + 500), p_privat: $('piPrivat').checked });
+      if (error) throw new Error(error.message);
+      neu += data.neu; akt += data.aktualisiert; ung += data.ungueltig;
+    }
+    $('piStatus').innerHTML = `<b>Fertig:</b> ${neu} neu, ${akt} ergänzt${ung ? `, ${ung} ohne gültige Mail übersprungen` : ''}.${neu ? ' Die KI teilt die neuen Kontakte in den nächsten Minuten nach Reichweite und Bundesland ein.' : ''}`;
+    $('piMaske').innerHTML = ''; $('piDatei').value = ''; piDaten = null;
+    await kontakteLaden();
+  } catch (x) { $('piStatus').innerHTML = '<span class="fehler">Fehler: ' + esc(x.message) + '</span>'; $('piLos').disabled = false; }
+}
+
 
 const gebietWahl = (codes) => `<div id="mkGeb" style="display:flex;gap:4px;flex-wrap:wrap;align-items:center">${(codes || []).map((c) => `<span class="chip hg" data-geb="${c}">${esc(gebietName[c] || c)} <a href="#" data-geb-weg="${c}">✕</a></span>`).join('')}
   <input list="mkGebListe" id="mkGebNeu" placeholder="Bezirk hinzufügen …" style="min-width:180px"><datalist id="mkGebListe">${(mkGebiete || []).map((g) => `<option value="${esc(g.name)} (${esc(LAND[g.land] || g.land)})">`).join('')}</datalist></div>`;
