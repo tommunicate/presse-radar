@@ -685,7 +685,8 @@ async function plan(org) {
   const heute = new Date(); heute.setHours(0, 0, 0, 0);
   const von = new Date(heute.getTime() - 7 * 864e5).toISOString().slice(0, 10);
   const von21 = new Date(heute.getTime() - 21 * 864e5).toISOString().slice(0, 10);
-  await sb.rpc('medienecho_suchen', { p_org: org });
+  // Medienecho-Suche ist teuer (durchsucht alle Meldungen): höchstens einmal pro Stunde und Einheit, im Hintergrund
+  try { const k = 'echo_' + org, t = +localStorage.getItem(k) || 0; if (Date.now() - t > 3600e3) { localStorage.setItem(k, Date.now()); sb.rpc('medienecho_suchen', { p_org: org }).then(() => {}); } } catch { sb.rpc('medienecho_suchen', { p_org: org }).then(() => {}); }
   const [p, t, me, po] = await Promise.all([
     sb.from('plan_eintrag').select('id,datum,titel,art,status,automatisch,termin_id,aussendung_id,medienecho,website_am,aussendung:aussendung_id(website_am)').eq('organisation_id', org).neq('status', 'verworfen').or(`datum.gte.${von},datum.is.null,and(status.eq.versendet,datum.gte.${von21})`).order('datum', { ascending: true, nullsFirst: true }).limit(200),
     sb.from('termin').select('id,beginn,ganztags,titel,ort,art,presserelevant,quelle,aussendung_id').eq('organisation_id', org).gte('beginn', von).order('beginn').limit(200),
