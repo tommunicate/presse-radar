@@ -527,7 +527,7 @@ async function plan(org) {
   const von21 = new Date(heute.getTime() - 21 * 864e5).toISOString().slice(0, 10);
   await sb.rpc('medienecho_suchen', { p_org: org });
   const [p, t, me, po] = await Promise.all([
-    sb.from('plan_eintrag').select('id,datum,titel,art,status,automatisch,termin_id,aussendung_id,medienecho,aussendung:aussendung_id(website_am)').eq('organisation_id', org).neq('status', 'verworfen').or(`datum.gte.${von},datum.is.null,and(status.eq.versendet,datum.gte.${von21})`).order('datum', { ascending: true, nullsFirst: true }).limit(200),
+    sb.from('plan_eintrag').select('id,datum,titel,art,status,automatisch,termin_id,aussendung_id,medienecho,website_am,aussendung:aussendung_id(website_am)').eq('organisation_id', org).neq('status', 'verworfen').or(`datum.gte.${von},datum.is.null,and(status.eq.versendet,datum.gte.${von21})`).order('datum', { ascending: true, nullsFirst: true }).limit(200),
     sb.from('termin').select('id,beginn,ganztags,titel,ort,art,presserelevant,quelle,aussendung_id').eq('organisation_id', org).gte('beginn', von).order('beginn').limit(200),
     sb.from('medienecho').select('id,plan_eintrag_id,url,medium,titel,datum,herkunft,status').eq('organisation_id', org).neq('status', 'abgelehnt').order('datum', { ascending: false }),
     sb.rpc('plan_oben', { p_org: org })
@@ -567,8 +567,8 @@ async function plan(org) {
   const offenEcho = versendet.filter((z) => (planEcho[z.x.id] || []).some((m) => m.status === 'vorschlag')).length;
   const versendetBlock = versendet.length ? `<details id="planVersendet" ${planVersendetOffen || versendet.some((z) => z.x.id === offenesEcho) ? 'open' : ''} style="margin:0 0 10px;border:1px solid var(--ln);border-radius:10px;padding:8px 12px;background:#fff"><summary style="cursor:pointer"><b>Versendet</b> <span class="klein">(${versendet.length}, letzte 3 Wochen, neueste zuerst – Medienecho prüfen)</span>${offenEcho ? ` <span class="chip" style="background:#fff3cd;color:#7a5b00">${offenEcho} mit Medienecho-Vorschlägen</span>` : ''}</summary>${versendet.map(zeile).join('')}</details>` : '';
   // Nach dem Versand: schon auf der Website? (vergisst man leicht)
-  const ohneWeb = versendet.filter((z) => z.x.aussendung_id && !z.x.aussendung?.website_am && z.tag && z.tag.getTime() > hT - 30 * 864e5);
-  const webBlock = ohneWeb.length ? `<div class="warn" style="margin:0 0 10px">🌐 <b>Noch nicht auf der Website (${ohneWeb.length}):</b>${ohneWeb.map((z) => `<div class="zeile" style="padding:4px 0"><span>${esc(z.x.titel)} <span class="klein">· versendet ${tagText(z.tag)}</span></span><button data-website="${z.x.aussendung_id}">Ist online</button></div>`).join('')}</div>` : '';
+  const ohneWeb = versendet.filter((z) => !z.x.website_am && !z.x.aussendung?.website_am && z.x.datum >= '2026-12-30' && z.tag && z.tag.getTime() > hT - 30 * 864e5);
+  const webBlock = ohneWeb.length ? `<div class="warn" style="margin:0 0 10px">🌐 <b>Noch nicht auf der Website (${ohneWeb.length}):</b>${ohneWeb.map((z) => `<div class="zeile" style="padding:4px 0"><span>${esc(z.x.titel)} <span class="klein">· versendet ${tagText(z.tag)}</span></span><button data-website="${z.x.aussendung_id || ''}" data-website-plan="${z.x.id}">Ist online</button></div>`).join('')}</div>` : '';
   $('planListe').innerHTML = webBlock + obenBlock + versendetBlock
     + kopf('Heute & demnächst', kommend.length) + (kommend.length ? kommend.map(zeile).join('') : '<div class="leer">Nichts geplant. Oben einen Termin eintragen oder im Radar eine Aussendung schreiben.</div>')
     + (liegen.length ? kopf('Liegen geblieben', liegen.length, ' <span class="klein">– Datum vorbei, noch nicht versendet</span>') + liegen.map(zeile).join('') : '')
@@ -1659,7 +1659,10 @@ const websiteBox = (id) => `<div class="warn" style="margin-top:8px">🌐 <b>Sch
 document.addEventListener('click', async (e) => {
   const b = e.target.closest && e.target.closest('[data-website]'); if (!b) return;
   b.disabled = true;
-  const { error } = await sb.from('aussendung').update({ website_am: new Date().toISOString() }).eq('id', b.dataset.website);
+  const jetzt = new Date().toISOString(), aid = b.dataset.website, pid = b.dataset.websitePlan;
+  const r1 = aid ? await sb.from('aussendung').update({ website_am: jetzt }).eq('id', aid) : { error: null };
+  const r2 = pid ? await sb.from('plan_eintrag').update({ website_am: jetzt }).eq('id', pid) : aid ? await sb.from('plan_eintrag').update({ website_am: jetzt }).eq('aussendung_id', aid) : { error: null };
+  const error = r1.error || r2.error;
   if (error) { b.disabled = false; alert(error.message); return; }
   const box = b.closest('.warn'); if (box && box.querySelectorAll('[data-website]').length <= 1) box.outerHTML = '<div class="klein" style="margin:6px 0">✓ Auf der Website – danke!</div>';
   else b.closest('.zeile')?.remove();
