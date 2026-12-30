@@ -73,6 +73,18 @@
   .termin { display:flex; gap:12px; padding:5px 0; font-size:14px; } .termin b { width:72px; flex:none; } .termin.oben { color:var(--mt); }
   .hinweisbox { background:var(--gb); border-radius:var(--r); padding:12px 16px; margin-bottom:14px; display:flex; gap:12px; align-items:center; font-size:14px; }
   .hinweisbox span { flex:1; } .hinweisbox button { border-color:#E9D9A6; font-size:13px; }
+  details.gruppe { margin:14px 0; } details.gruppe > summary { cursor:pointer; font-weight:600; padding:6px 0; }
+  #planListe .karte > .zeile, #planListe .karte.zeile { flex-wrap:nowrap; align-items:center; }
+  #planListe .karte > .zeile > span:first-child, #planListe .karte.zeile > span:first-child { flex:1; min-width:0; }
+  #planListe .karte > .zeile > span:last-child, #planListe .karte.zeile > span:last-child { flex:none; }
+  .schritte-kopf { display:flex; align-items:center; gap:16px; flex-wrap:wrap; padding-bottom:14px; margin-bottom:14px; border-bottom:1px solid var(--ln2); }
+  .schritte-kopf .zurueck { border:none; padding:6px 0; color:var(--mt); }
+  .schritte { display:flex; align-items:center; gap:8px; flex:1; }
+  .schritte i { width:24px; height:1px; background:#D9D6CE; }
+  .schritt { border:none; background:none; padding:4px 2px; display:flex; gap:8px; align-items:center; font-size:14px; color:var(--mt); }
+  .schritt span { width:22px; height:22px; border-radius:50%; border:1px solid #D9D6CE; display:flex; align-items:center; justify-content:center; font-size:12px; }
+  .schritt.jetzt { color:var(--tx); font-weight:600; } .schritt.jetzt span { background:var(--tx); border-color:var(--tx); color:#fff; }
+  .schritt.fertig { color:var(--ok); } .schritt.fertig span { background:var(--ok); border-color:var(--ok); color:#fff; }
   /* Handy: Navigation unten, eine Spalte */
   @media (max-width: 760px) {
     header { padding:8px 14px; gap:10px; flex-wrap:wrap; }
@@ -92,6 +104,7 @@
     .karte.gross .aktionen button { width:100%; padding:12px; }
     input, select, textarea { max-width:100%; }
     table { display:block; overflow-x:auto; }
+    #planListe .karte > .zeile, #planListe .karte.zeile { flex-wrap:wrap; }
   }
   .hl-wrap { position:relative; }
   .hl, .hl-ta { font:inherit; font-size:15px; line-height:1.55; padding:10px; border:1px solid #D6D3CB; border-radius:8px; width:100%; box-sizing:border-box; white-space:pre-wrap; overflow-wrap:break-word; letter-spacing:normal; }
@@ -309,6 +322,8 @@
       <div id="vtDetail" class="karte" hidden></div>
     </section>
     <section id="tab-einstellungen" hidden>
+      <h1 class="seitentitel">Einstellungen</h1>
+      <p class="untertitel">Für die gewählte Einheit: Versand, Mailvorlage, Fotos, Zitate und Quellen.</p>
       <div class="karte">
         <h3 style="margin-top:0">Versand</h3>
         <p id="pfGebietZeile" class="zeile" style="justify-content:flex-start;gap:8px" hidden><b>Einstellungen für:</b> <select id="pfGebiet"></select> <span class="klein">Jeder Bezirk hat eigenes Postfach, eigene Mailvorlage und Signatur.</span></p>
@@ -478,8 +493,10 @@ async function start() {
   $('login').hidden = !!session; $('app').hidden = !session;
   if (!session) return;
   $('wer').textContent = session.user.email;
-  const { data: g } = await sb.from('gebiet').select('code,name'); (g || []).forEach((x) => gebietName[x.code] = x.name);
-  const { data: orgs, error } = await sb.from('organisation').select('id,name,ebene,eltern_id').order('ebene');
+  // alles Nötige für den Start gleichzeitig holen
+  const [{ data: g }, { data: orgs, error }, { data: su }, { data: ao }] = await Promise.all([sb.from('gebiet').select('code,name'),
+    sb.from('organisation').select('id,name,ebene,eltern_id').order('ebene'), sb.rpc('ist_super_admin'), sb.rpc('admin_orgs')]);
+  (g || []).forEach((x) => gebietName[x.code] = x.name);
   if (error) { $('radarStatus').textContent = 'Fehler beim Laden der Einheiten: ' + error.message; return; }
   const rang = { bund:0, land:1, organisation:2 };
   einheiten = (orgs || []).sort((a, b) => rang[a.ebene] - rang[b.ebene] || a.name.localeCompare(b.name));
@@ -490,7 +507,6 @@ async function start() {
       : 'Für dieses Konto ist noch keine Einheit freigeschaltet.';
     return;
   }
-  const [{ data: su }, { data: ao }] = await Promise.all([sb.rpc('ist_super_admin'), sb.rpc('admin_orgs')]);
   adminOrgs = new Set((ao || []).map((x) => typeof x === 'string' ? x : Object.values(x)[0]));
   // Super-Admin: „Ansicht als“ – zeigt die App so, wie die Admins einer Einheit sie sehen (nur Oberfläche, Rechte bleiben)
   let ansicht = null; try { ansicht = sessionStorage.getItem('ansichtAls'); ansichtRolle = sessionStorage.getItem('ansichtRolle') || 'admin'; } catch {}
@@ -516,7 +532,8 @@ async function start() {
   if (gemerkt && einheiten.some((o) => o.id === gemerkt)) $('einheit').value = gemerkt;
   laden();
   try { const tab = sessionStorage.getItem('tab'); if (tab) { sessionStorage.removeItem('tab'); tabZeigen(tab); } } catch {}
-  $('menuKnopf').textContent = (session.user.email || '?').slice(0, 2).toUpperCase();
+  const nm = session.user.user_metadata?.name || session.user.email.split('@')[0].replace(/[._-]+/g, ' ');
+  $('menuKnopf').textContent = nm.split(' ').filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('');
 }
 
 async function laden() {
@@ -610,12 +627,12 @@ async function heute(org) {
   const iso = (d) => d.toISOString().slice(0, 10), bis = new Date(t0.getTime() + 7 * 864e5);
   const [r, a, p, t, po] = await Promise.all([
     sb.rpc('radar_fuer', { p_org: org, p_tage: 3 }),
-    sb.from('aussendung').select('id,titel,status,erstellt_am').eq('organisation_id', org).in('status', ['entwurf', 'in_freigabe', 'zurueck', 'freigegeben']).order('erstellt_am', { ascending: false }).limit(6),
+    sb.from('aussendung').select('id,titel,status,erstellt_am').eq('organisation_id', org).in('status', ['entwurf', 'in_freigabe', 'zurueck', 'freigegeben']).gte('erstellt_am', new Date(t0.getTime() - 30 * 864e5).toISOString()).order('erstellt_am', { ascending: false }).limit(5),
     sb.from('plan_eintrag').select('id,datum,titel,art,status,automatisch,aussendung_id,website_am,aussendung:aussendung_id(website_am)').eq('organisation_id', org).neq('status', 'verworfen').gte('datum', iso(new Date(t0.getTime() - 30 * 864e5))).lte('datum', iso(bis)).order('datum'),
     sb.from('termin').select('id,beginn,ganztags,titel,ort,art').eq('organisation_id', org).gte('beginn', t0.toISOString()).lte('beginn', bis.toISOString()).order('beginn').limit(20),
     sb.rpc('plan_oben', { p_org: org })]);
   if ($('einheit').value !== org) return;
-  const name = (await sb.auth.getUser()).data?.user?.user_metadata?.name?.split(' ')[0] || '';
+  const nm = (await sb.auth.getSession()).data?.session?.user; const name = (nm?.user_metadata?.name || nm?.email?.split(/[@._]/)[0] || '').split(' ')[0].replace(/^./, (c) => c.toUpperCase());
   const themen = radarThemen(r.data || []).filter((x) => x.w >= 3);
   const fuer = themen.filter((x) => x.wie !== 'sonst').slice(0, 2), sonst = themen.filter((x) => !fuer.includes(x)).slice(0, 4);
   const arbeit = a.data || [];
@@ -643,7 +660,7 @@ async function heute(org) {
     <div class="spalte schmal">
       ${ohneWeb.map((x) => `<div class="hinweisbox"><span>„${esc(x.titel)}“ ist versendet – schon auf der Website?</span><button data-website="${x.aussendung_id || ''}" data-website-plan="${x.id}">Ist online</button></div>`).join('')}
       <div class="karte"><div class="ueber">In Arbeit</div>
-        ${arbeit.length ? arbeit.map((x) => `<a href="#" class="arbeit" data-oeffnen-a="${x.id}"><b>${esc(x.titel)}</b><span class="status ${STA[x.status]?.[1] || ''}">${STA[x.status]?.[0] || esc(x.status)}</span></a>`).join('') : '<p class="klein" style="margin:0">Nichts offen. Neue Aussendung unter <a href="#" data-geh="entwuerfe">Aussendungen</a>.</p>'}
+        ${arbeit.length ? arbeit.map((x) => `<a href="#" class="arbeit" data-oeffnen-a="${x.id}"><b>${esc(x.titel)}</b><span class="status ${STA[x.status]?.[1] || ''}">${STA[x.status]?.[0] || esc(x.status)}</span></a>`).join('') + '<a href="#" data-geh="entwuerfe" class="mehr">Alle Aussendungen →</a>' : '<p class="klein" style="margin:0">Nichts offen. Neue Aussendung unter <a href="#" data-geh="entwuerfe">Aussendungen</a>.</p>'}
       </div>
       <div class="karte"><div class="ueber">Nächste 7 Tage</div>
         ${kommend.length ? kommend.map((x) => `<div class="termin${x.oben ? ' oben' : ''}"><b>${tag(x.d)}</b><span>${esc(x.text)}${x.art ? ` <span class="klein">· ${esc(x.art)}</span>` : ''}</span></div>`).join('') : '<p class="klein" style="margin:0">Nichts eingetragen.</p>'}
@@ -703,6 +720,10 @@ async function plan(org) {
   // Gruppen: Heute & kommend zuerst, dann Liegengebliebenes, ohne Datum, Versendetes eingeklappt
   const hT = heute.getTime();
   const kommend = zeilen.filter((z) => z.tag && z.tag.getTime() >= hT && !(z.typ === 'plan' && z.x.status === 'versendet'));
+  // leere Platzhalter („… (frei)“) und alles nach 4 Wochen einklappen, damit das Wichtige oben bleibt
+  const istFrei = (z) => z.typ === 'plan' && z.x.status === 'geplant' && /\(frei/i.test(z.x.titel);
+  const frei = kommend.filter(istFrei), grenze4 = hT + 28 * 864e5;
+  const bald = kommend.filter((z) => !istFrei(z) && z.tag.getTime() < grenze4), spaeter = kommend.filter((z) => !istFrei(z) && z.tag.getTime() >= grenze4);
   const liegen = zeilen.filter((z) => z.typ === 'plan' && z.tag && z.tag.getTime() < hT && z.x.status !== 'versendet');
   const ohne = zeilen.filter((z) => z.typ === 'plan' && !z.tag && z.x.status !== 'versendet');
   const versendet = zeilen.filter((z) => z.typ === 'plan' && z.x.status === 'versendet').sort((a, b) => (b.tag?.getTime() || 0) - (a.tag?.getTime() || 0));
@@ -713,7 +734,9 @@ async function plan(org) {
   const ohneWeb = versendet.filter((z) => !z.x.website_am && !z.x.aussendung?.website_am && z.x.datum >= '2026-12-30' && z.tag && z.tag.getTime() > hT - 30 * 864e5);
   const webBlock = ohneWeb.length ? `<div class="warn" style="margin:0 0 10px">🌐 <b>Noch nicht auf der Website (${ohneWeb.length}):</b>${ohneWeb.map((z) => `<div class="zeile" style="padding:4px 0"><span>${esc(z.x.titel)} <span class="klein">· versendet ${tagText(z.tag)}</span></span><button data-website="${z.x.aussendung_id || ''}" data-website-plan="${z.x.id}">Ist online</button></div>`).join('')}</div>` : '';
   $('planListe').innerHTML = webBlock + obenBlock + versendetBlock
-    + kopf('Heute & demnächst', kommend.length) + (kommend.length ? kommend.map(zeile).join('') : '<div class="leer">Nichts geplant. Oben einen Termin eintragen oder im Radar eine Aussendung schreiben.</div>')
+    + kopf('Nächste 4 Wochen', bald.length) + (bald.length ? bald.map(zeile).join('') : '<div class="leer">Nichts geplant. Oben einen Termin eintragen oder im Radar eine Aussendung schreiben.</div>')
+    + (spaeter.length ? `<details class="gruppe"><summary>Später <span class="klein">(${spaeter.length})</span></summary>${spaeter.map(zeile).join('')}</details>` : '')
+    + (frei.length ? `<details class="gruppe"><summary>Freie Plätze im Plan <span class="klein">(${frei.length} – nur bei Bedarf füllen)</span></summary>${frei.map(zeile).join('')}</details>` : '')
     + (liegen.length ? kopf('Liegen geblieben', liegen.length, ' <span class="klein">– Datum vorbei, noch nicht versendet</span>') + liegen.map(zeile).join('') : '')
     + (ohne.length ? kopf('Ohne Datum', ohne.length) + ohne.map(zeile).join('') : '');
   $('planVersendet')?.addEventListener('toggle', (ev) => { planVersendetOffen = ev.target.open; });
@@ -1078,6 +1101,11 @@ async function entwuerfe(org) {
     : '<div class="leer">Noch keine Entwürfe. Im Radar oder im Redaktionsplan auf „Aussendung schreiben“ drücken.</div>';
 }
 $('entwurfListe').addEventListener('click', (e) => { if (e.target.dataset.oeffnen) oeffnen(e.target.dataset.oeffnen); });
+$('entwurf').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-springe]'); if (!b) return;
+  const z = b.dataset.springe, el = $(z) || [...$('entwurf').querySelectorAll('h4')].find((h) => h.textContent.trim().startsWith(z));
+  el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+});
 async function eigenFormular(planId, titel) {
   const org = $('einheit').value;
   const [{ data: og }, { data: pe }] = await Promise.all([
@@ -1176,7 +1204,9 @@ function zeichneEntwurf() {
   const istNeueste = !g || g === neueste;
   $('entwurf').hidden = false;
   $('entwurf').innerHTML = `
-    <div class="zeile"><span class="klein">Entwurf · ${neueste ? 'Fassung ' + neueste.nr : 'noch leer'} · ${esc(STATUS[a.status] || a.status)}</span><button data-zu-entwurf>Schließen</button></div>
+    ${(() => { const st = a.status === 'versendet' ? 4 : a.status === 'freigegeben' ? 3 : (a.status === 'in_freigabe' || a.status === 'zurueck' || offen.links.length) ? 2 : 1;
+      const s1 = (n, t, ziel) => `<button class="schritt ${n < st ? 'fertig' : n === st ? 'jetzt' : ''}" data-springe="${ziel}"><span>${n < st ? '✓' : n}</span>${t}</button>`;
+      return `<div class="schritte-kopf"><button data-zu-entwurf class="zurueck">← Zurück</button><nav class="schritte" aria-label="Schritte">${s1(1, 'Schreiben', 'eTitel')}<i></i>${s1(2, 'Freigabe', 'Zur Freigabe schicken')}<i></i>${s1(3, 'Versand', 'Versenden')}</nav><span class="klein">${neueste ? 'Fassung ' + neueste.nr : 'noch leer'} · ${esc(STATUS[a.status] || a.status)}</span></div>`; })()}
     ${ebenenEntwurfOben(gesperrt)}
     ${hinweise && hinweise.length ? `<div class="warn"><b>Bitte prüfen:</b><ul style="margin:4px 0 0;padding-left:20px">${hinweise.map((h) => `<li>${esc(h)}</li>`).join('')}</ul></div>` : ''}
     ${vs.length > 1 || fehlend.length ? `<div style="margin:8px 0;display:flex;gap:6px;flex-wrap:wrap;align-items:center"><span class="klein">Bezirks-Fassungen:</span>
