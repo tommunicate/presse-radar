@@ -2586,7 +2586,7 @@ async function kontaktKarte(id) {
     ${warn ? `<div class="warn" style="background:#fff3cd;color:#7a5b00"><b>⚠ Achtung, bevor du dich meldest:</b>
       ${(lage.dran || []).map((d) => `<div>${esc(d.einheit)} bleibt dran: „${esc(d.thema)}“ (bis ${new Date(d.bis).toLocaleDateString('de-AT')}) – bitte vorher absprechen.</div>`).join('')}
       ${(lage.letzte || []).filter((x) => x.art !== 'aussendung').slice(0, 3).map((x) => `<div>${zeit(x.zeit)}: ${esc(EART[x.art] || x.art)} von ${esc(x.einheit || '?')}${x.thema ? ' – ' + esc(x.thema) : ''}</div>`).join('')}</div>` : ''}
-    ${k.bereinigt ? `<p class="klein" style="margin:2px 0;color:var(--mt)">Automatisch vereinheitlicht: ${esc(k.bereinigt)}</p>` : ''}${k.einteilung_hand ? '<p class="klein" style="margin:2px 0;color:var(--mt)">Von Hand eingeordnet – die Automatik ändert Reichweite, Länder und Bezirk nicht mehr.</p>' : ''}
+    ${k.bereinigt && !k.quelle_url ? `<p class="klein" style="margin:2px 0;color:var(--mt)">Automatisch vereinheitlicht: ${esc(k.bereinigt)}</p>` : ''}
     ${k.aussortiert ? `<div class="warn">Aussortiert: ${esc(k.aussortiert)} – wird nicht angeschrieben. <a href="#" data-mk-reaktiv>wieder aktivieren</a></div>` : ''}
     ${abm.length ? `<div class="warn" style="background:#fdecea;color:#8a1c12"><b>Abgemeldet:</b> ${abm.map((a) => `${a.organisation_id ? 'nur von ' + esc(a.org?.name || '') : 'gesamte KPÖ'} (${a.quelle === 'link' ? 'selbst per Link' : 'eingetragen'}, ${new Date(a.zeit).toLocaleDateString('de-AT')}${a.notiz ? ': ' + esc(a.notiz) : ''}) <a href="#" data-mk-aufheben="${a.id}">aufheben</a>`).join(' · ')}</div>` : ''}
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:8px;margin-top:8px">
