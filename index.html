@@ -26,6 +26,7 @@
   #hauptnav button svg { width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:1.8; display:none; }
   #hauptnav button:hover { background:var(--bg); }
   #hauptnav button.aktiv { background:var(--tx); color:#fff; font-weight:600; }
+  .kurz { display:none; }
   .zahl { background:var(--rot); color:#fff; border-radius:999px; padding:0 7px; font-size:11px; line-height:18px; font-weight:700; }
   .platz { flex:1; }
   #einheit { max-width:260px; font-size:14px; }
@@ -87,9 +88,12 @@
   .schritt.fertig { color:var(--ok); } .schritt.fertig span { background:var(--ok); border-color:var(--ok); color:#fff; }
   /* Handy: Navigation unten, eine Spalte */
   @media (max-width: 760px) {
-    header { padding:8px 14px; gap:10px; flex-wrap:wrap; }
-    .logo { font-size:15px; }
-    #einheit { max-width:52vw; font-size:13px; padding:6px 8px; }
+    header { padding:8px 12px; gap:8px; flex-wrap:nowrap; }
+    .logo { font-size:14px; }
+    #einheit { max-width:44vw; min-width:0; font-size:13px; padding:6px 8px; }
+    .menu > summary { width:34px; height:34px; }
+    .lang { display:none; } .kurz { display:inline; }
+    .listenzeile { flex-direction:column; gap:2px; }
     #hauptnav { position:fixed; left:0; right:0; bottom:0; background:#fff; border-top:1px solid var(--ln); justify-content:space-around; padding:4px 2px calc(4px + env(safe-area-inset-bottom)); z-index:25; }
     #hauptnav button { flex-direction:column; gap:2px; font-size:11px; padding:6px 4px; border-radius:8px; min-width:56px; position:relative; }
     #hauptnav button svg { display:block; width:22px; height:22px; }
@@ -161,7 +165,7 @@
       <button data-tab="heute" class="aktiv"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/></svg>Heute</button>
       <button data-tab="radar"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 12l5-3"/></svg>Radar</button>
       <button data-tab="plan"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg>Plan</button>
-      <button data-tab="entwuerfe"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6zM9 11h7M9 15h7"/></svg>Aussendungen</button>
+      <button data-tab="entwuerfe"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6zM9 11h7M9 15h7"/></svg><span class="lang">Aussendungen</span><span class="kurz">Texte</span></button>
       <button data-tab="kontakte"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="9" r="3.5"/><path d="M3 20c.8-3.5 3.2-5 6-5s5.2 1.5 6 5M16 5.5a3.5 3.5 0 010 7M18 15c1.6.7 2.6 2.4 3 5"/></svg>Kontakte</button>
       <button data-tab="leute" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/></svg>Leute <span id="leuteZahl" class="zahl" hidden></span></button>
     </nav>
