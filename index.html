@@ -55,6 +55,8 @@
   .leer { text-align:center; color:var(--mt); padding:30px; }
   textarea { padding:10px; border:1px solid #D9D6CE; border-radius:8px; width:100%; background:#fff; }
   /* Heute */
+  .rollen { display:grid; grid-template-columns:repeat(auto-fit, minmax(240px, 1fr)); gap:14px; margin-bottom:6px; }
+  .rollen .karte { margin:0; } .rollen p { margin:0 0 6px; } .rollen ul { margin:0 0 8px; padding-left:18px; font-size:14px; }
   .heute { display:flex; gap:24px; align-items:flex-start; flex-wrap:wrap; }
   .heute .spalte { flex:1.6 1 480px; min-width:0; }
   .heute .spalte.schmal { flex:1 1 300px; }
@@ -202,6 +204,12 @@
     </section>
     <section id="tab-leute" hidden>
       <h1 class="seitentitel">Leute</h1>
+      <p class="untertitel">Wer darf was? Rollen gelten je Einheit, eine Person kann in mehreren Einheiten verschiedene Rollen haben.</p>
+      <div class="rollen">
+        <div class="karte"><div class="ueber rot">Admin</div><p><b>Alles, was die Redaktion darf, und zusätzlich:</b></p><ul><li>Leute freischalten und Rollen vergeben (auch in den Einheiten darunter)</li><li>Medienkontakte sehen und pflegen: Namen, Mail-Adressen, Telefon, Gespräche, Sterne, Hochladen</li></ul><p class="klein">Für wenige Verantwortliche je Einheit, zum Beispiel die Pressesprecherin.</p></div>
+        <div class="karte"><div class="ueber">Redaktion</div><p><b>Die tägliche Pressearbeit:</b></p><ul><li>Radar, Plan und Termine</li><li>Aussendungen schreiben, zur Freigabe schicken und verschicken</li><li>Einstellungen der Einheit (Postfach, Mailvorlage, Zitate)</li></ul><p class="klein">Sieht beim Versand nur Medium und Ressort, keine Namen oder Mail-Adressen (Datenschutz).</p></div>
+        <div class="karte"><div class="ueber">Nur Lesen</div><p><b>Zum Mitlesen:</b></p><ul><li>Radar, Plan und Aussendungen ansehen</li><li>keine Änderungen, kein Versand</li></ul><p class="klein">Keine Kontaktdaten. Gut für Leitung oder Neue zum Einarbeiten.</p></div>
+      </div>
       <div class="karte" id="karteAntraege" hidden>
         <h3 style="margin-top:0">Anträge</h3>
         <p class="klein" style="margin-top:0">Anträge für eure Einheit und die Einheiten darunter. Wer freigeschaltet wird, bekommt eine Mail.</p>
@@ -209,11 +217,11 @@
       </div>
       <div class="karte" id="karteZugaenge" hidden>
         <h3 style="margin-top:0">Nutzer·innen & Zugänge</h3>
-        <p class="klein" style="margin-top:0">Admins sehen hier die Leute ihrer Einheit und der Einheiten darunter. Eine Person kann für mehrere Einheiten zuständig sein – Einheiten dazugeben, Rollen ändern oder Zugänge entfernen. <b>Admin</b> = darf auch Leute verwalten, <b>Redaktion</b> = schreibt und verschickt, <b>nur Lesen</b> = sieht alles, ändert nichts.</p>
+        <p class="klein" style="margin-top:0">Admins sehen hier die Leute ihrer Einheit und der Einheiten darunter. Einheiten dazugeben, Rollen ändern oder Zugänge entfernen. Was die Rollen dürfen, steht oben.</p>
         <form id="zgMailForm" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:6px 0">
           <input id="zgMail" type="email" placeholder="Mail-Adresse der Person" required style="min-width:240px">
           <select id="zgMailOrg"></select>
-          <select id="zgMailRolle"><option value="redaktion">Redaktion</option><option value="admin">Admin</option><option value="lesen">nur Lesen</option></select>
+          <select id="zgMailRolle"><option value="redaktion">Redaktion – schreibt und verschickt</option><option value="admin">Admin – zusätzlich Leute und Kontakte</option><option value="lesen">nur Lesen</option></select>
           <button class="primar verwalten">Person dazugeben</button> <span id="zgMailStatus" class="klein"></span>
         </form>
         <div id="zugangListe" class="klein"></div>
@@ -1143,8 +1151,8 @@ async function oeffnen(aussendungId, hinweise) {
     sb.from('ki_nutzung').select('id', { count: 'exact', head: true }).eq('variante_id', v.id).eq('art', 'ueberarbeitung'),
   ]);
   const [{ data: vts }, { data: vss }, { data: sigs }, { data: pfs }, { data: mvs }, { data: fotos }] = await Promise.all([
-    sb.from('verteiler').select('id,name,gebiet_code,kontakt(count)').eq('organisation_id', $('einheit').value).order('name'),
-    sb.from('versand').select('id,zeit,betreff,anzahl,gesendet,fehler,status,einzeln,verteiler(name)').eq('variante_id', v.id).neq('status', 'test').order('zeit'),
+    Promise.resolve({ data: [] }),
+    sb.from('versand').select('id,zeit,betreff,anzahl,gesendet,fehler,status,einzeln').eq('variante_id', v.id).neq('status', 'test').order('zeit'),
     sb.from('signatur').select('id,gebiet,bezeichnung,standard').eq('organisation_id', $('einheit').value).order('angelegt_am'),
     sb.from('postfach').select('email,gebiet,geprueft_am').eq('organisation_id', $('einheit').value),
     sb.from('mailvorlage').select('gebiet,text').eq('organisation_id', $('einheit').value),
@@ -1255,9 +1263,9 @@ function zeichneEntwurf() {
           <input id="eEinzelName" placeholder="Nachname / Vorname">
         </div>
         <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:6px">
-          <label class="klein"><input type="checkbox" id="eEinzelAufnehmen" checked> auch in den Verteiler aufnehmen:</label>
-          <select id="eEinzelVt">${offen.verteiler.map((x) => `<option value="${x.id}" ${(x.gebiet_code || null) === (v.gebiet_code || null) ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}<option value="neu" ${offen.verteiler.length ? '' : 'selected'}>neuer Verteiler …</option></select>
-          <input id="eEinzelVtName" placeholder="Name des neuen Verteilers" ${offen.verteiler.length ? 'hidden' : ''}>
+          <label class="klein"><input type="checkbox" id="eEinzelAufnehmen" checked> auch in die Kontakte aufnehmen</label>
+          <select id="eEinzelVt" hidden>${offen.verteiler.map((x) => `<option value="${x.id}" ${(x.gebiet_code || null) === (v.gebiet_code || null) ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}<option value="neu" ${offen.verteiler.length ? '' : 'selected'}>neuer Verteiler …</option></select>
+          <input id="eEinzelVtName" hidden>
           <button class="primar" id="eEinzelSenden" ${sendeSperre ? `disabled title="${sendeSperre}"` : ''}>Jetzt an diese Adresse schicken</button> <span id="eEinzelStatus" class="klein"></span>
         </div>
       </details>` : ''}` : ''}
@@ -1364,16 +1372,8 @@ $('entwurf').addEventListener('click', async (e) => {
     t.disabled = true; $('eEinzelStatus').textContent = 'Wird verschickt …';
     try {
       if ($('eEinzelAufnehmen')?.checked) {
-        let vid = $('eEinzelVt').value;
-        if (vid === 'neu') {
-          const name = $('eEinzelVtName').value.trim();
-          if (!name) throw new Error('Bitte einen Namen für den neuen Verteiler eintragen (oder das Häkchen entfernen).');
-          const nv = await sb.from('verteiler').insert({ organisation_id: $('einheit').value, name, gebiet_code: offen.v.gebiet_code || null }).select('id').single();
-          if (nv.error) throw new Error(nv.error.message);
-          vid = nv.data.id;
-        }
-        const { error } = await sb.rpc('kontakte_import', { p_verteiler: vid, p_kontakte: empf.map((x) => ({ email: x.email, anrede: x.anrede, name: x.name })) });
-        if (error) throw new Error('Aufnehmen in den Verteiler: ' + error.message);
+        const { error } = await sb.rpc('pool_import', { p_org: $('einheit').value, p_kontakte: empf.map((x) => ({ email: x.email, anrede: x.anrede === 'Sehr geehrte' ? '' : x.anrede, name: x.name === 'Damen und Herren' ? '' : x.name })), p_privat: false });
+        if (error) throw new Error('Aufnehmen in die Kontakte: ' + error.message);
       }
       const r = await versandAufruf({ aktion: 'einzeln', variante_id: offen.v.id, empfaenger: empf, signatur_id: $('eSignatur')?.value || null });
       const status = r.fehler ? '<span class="fehler">' + r.gesendet + ' verschickt, ' + r.fehler + ' fehlgeschlagen: ' + esc(r.fehlerListe.join('; ')) + '</span>' : '✓ Verschickt an ' + esc(gut.join(', ')) + '.';
@@ -1408,13 +1408,7 @@ $('entwurf').addEventListener('click', async (e) => {
         t.disabled = true; $('eVersandStatus').textContent = 'Bereitet den Versand vor …';
         try { const r0 = await versandAufruf({ aktion: 'pool_starten', variante_id: offen.v.id, kontakt_ids: pool, signatur_id: $('eSignatur')?.value || null }); ids = r0.versand_ids; }
         catch (x) { $('eVersandStatus').innerHTML = '<span class="fehler">' + esc(x.message) + '</span>'; t.disabled = false; return; }
-      } else {
-      if (!wahl.length) { $('eVersandStatus').textContent = 'Bitte Empfänger auswählen.'; return; }
-      const namen = offen.verteiler.filter((x) => wahl.includes(x.id)), summe = namen.reduce((s, x) => s + x.anzahl, 0);
-      if (!confirm(`„${$('eTitel').value}“ jetzt an ${summe} Kontakte verschicken (${namen.map((x) => x.name).join(', ')}), von ${offen.postfach.email}?\n\nDas lässt sich nicht rückgängig machen.`)) return;
-      t.disabled = true; $('eVersandStatus').textContent = 'Bereitet den Versand vor …';
-      try { ids = (await versandAufruf({ aktion: 'starten', variante_id: offen.v.id, verteiler_ids: wahl, signatur_id: $('eSignatur')?.value || null })).versand_ids; }
-      catch (x) { $('eVersandStatus').innerHTML = '<span class="fehler">' + esc(x.message) + '</span>'; t.disabled = false; return; }
+      } else { $('eVersandStatus').textContent = 'Bitte Empfänger auswählen.'; return;
       }
     } else ids = offen.versaende.filter((s) => s.status === 'laeuft').map((s) => s.id);
     try {
@@ -1861,7 +1855,7 @@ async function antraegeLaden() {
   $('antragListe').innerHTML = !(data || []).length ? 'Keine Anträge.' : data.map((a) => `<div style="border-top:1px solid var(--ln);padding:8px 0">
       <b>${esc(a.name || '')}</b> · ${esc(a.email)} · <span class="klein">${zeit(a.erstellt_am)}</span><br>
       Wunsch: ${esc(a.wunsch_einheit || '–')}${a.funktion ? ' · ' + esc(a.funktion) : ''}${a.begruendung ? '<br><i>' + esc(a.begruendung) + '</i>' : ''}<br>
-      ${a.status === 'offen' ? `<select data-ag-org="${a.id}" multiple size="5" title="Mehrere Einheiten mit Strg/Cmd auswählen" style="min-width:280px;vertical-align:top">${opts(a.wunsch_org)}</select> <select data-ag-rolle="${a.id}"><option value="admin">Admin</option><option value="redaktion" selected>Redaktion</option><option value="lesen">nur Lesen</option></select>
+      ${a.status === 'offen' ? `<select data-ag-org="${a.id}" multiple size="5" title="Mehrere Einheiten mit Strg/Cmd auswählen" style="min-width:280px;vertical-align:top">${opts(a.wunsch_org)}</select> <select data-ag-rolle="${a.id}"><option value="admin">Admin – zusätzlich Leute und Kontakte</option><option value="redaktion" selected>Redaktion – schreibt und verschickt</option><option value="lesen">nur Lesen</option></select>
         <button class="primar verwalten" data-ag-ja="${a.id}">Freischalten</button> <button data-ag-nein="${a.id}">Ablehnen</button>`
         : a.status === 'freigeschaltet' ? `✓ freigeschaltet: ${esc(einheiten.find((o) => o.id === a.organisation_id)?.name || '')} (${ROL[a.rolle] || a.rolle || ''})` : '✗ abgelehnt'}</div>`).join('');
 }
