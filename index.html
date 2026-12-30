@@ -395,8 +395,22 @@ const RFELD = (t) => { t = String(t || '').toLowerCase();
   return /wohn|miet/.test(t) ? 'Wohnen' : /teuer|preis|energie/.test(t) ? 'Teuerung' : /arbeit|lohn|streik|kv/.test(t) ? 'Arbeit' : /gesund|pflege|spital/.test(t) ? 'Gesundheit & Pflege'
     : /sozial|pension|armut/.test(t) ? 'Soziales' : /politik und geld|budget|geld/.test(t) ? 'Politik & Geld' : /solidar|frieden|neutral/.test(t) ? 'Frieden & Solidarität' : 'Anderes'; };
 const punkte = (n) => `<span title="Pressechance ${n} von 5" style="color:var(--rot,#c00);letter-spacing:1px">${'●'.repeat(n)}<span style="color:var(--ln)">${'●'.repeat(5 - n)}</span></span>`;
+let istSuperR = null;
+async function vergleichZeigen() {
+  if (istSuperR === null) istSuperR = !!(await sb.rpc("ist_super_admin")).data;
+  if (!istSuperR) return "";
+  const { data: v } = await sb.rpc('radar_vergleich_stand', { p_stunden: 24 });
+  if (!v || !v.beide) return `<details class="karte klein" style="margin-bottom:10px"><summary><b>Testbetrieb:</b> Radar läuft über Gemini · Vergleich mit Claude kommt nach dem nächsten Doppellauf</summary></details>`;
+  const pz = (a, b) => b ? Math.round(100 * a / b) + ' %' : '–';
+  const liste = (a) => (a || []).length ? a.map((x) => typeof x === 'string' ? esc(x) : `${esc(x.titel)} (Claude ${x.claude}, Gemini ${x.gemini})`).join(' · ') : '–';
+  return `<details class="karte klein" style="margin-bottom:10px"><summary><b>Testbetrieb Gemini ↔ Claude (24 h):</b> ${v.beide} Meldungen beide bewertet · relevant gleich ${pz(v.gleich_relevant, v.beide)} · Punkte weichen im Schnitt ${v.punkte_abweichung_schnitt ?? '–'} ab</summary>
+    <p>Nur Claude hält für relevant: <b>${v.nur_claude_relevant}</b> · nur Gemini: <b>${v.nur_gemini_relevant}</b></p>
+    <p><b>Top bei Gemini:</b> ${liste(v.top_gemini)}</p><p><b>Top bei Claude:</b> ${liste(v.top_claude)}</p>
+    <p><b>Claude top, Gemini schwach:</b> ${liste(v.claude_top_gemini_schwach)}</p><p><b>Gemini top, Claude schwach:</b> ${liste(v.gemini_top_claude_schwach)}</p></details>`;
+}
 async function radar(org) {
   $('radarListe').innerHTML = '<div class="leer">Lädt …</div>';
+  const vgl = await vergleichZeigen().catch(() => '');
   const [{ data, error }, { data: sperrenR }] = await Promise.all([sb.rpc('radar_fuer', { p_org: org, p_tage: 3 }), sb.rpc('sperren_aktiv', { p_org: org })]);
   const sperreVon = (m) => (sperrenR || []).find((x) => x.schlagworte.some((w) => (m.titel + ' ' + (m.thema || '') + ' ' + (m.begruendung || '')).toLowerCase().includes(w)));
   if (error) { $('radarListe').innerHTML = `<div class="karte fehler">${esc(error.message)}</div>`; return; }
@@ -432,7 +446,7 @@ async function radar(org) {
   const eigen = themen.filter((t) => t.wie !== 'sonst'), sonst = themen.filter((t) => t.wie === 'sonst');
   const top = eigen.filter((t) => t.w >= 4), rest = eigen.filter((t) => t.w < 4);
   const felder = [...new Set(rest.map((t) => t.feld))];
-  $('radarListe').innerHTML =
+  $('radarListe').innerHTML = vgl +
     (top.length ? `<h3 style="margin:12px 0 6px;font-size:15px">🔥 Top-Themen <span class="klein">(${top.length})</span></h3>${top.map(karte).join('')}` : '<p class="klein">Heute kein Top-Thema (4–5 Punkte) für euch.</p>') +
     felder.map((f) => { const ts = rest.filter((t) => t.feld === f); return `<details ${top.length < 3 ? 'open' : ''} style="margin:10px 0"><summary style="font-weight:600;cursor:pointer">${esc(f)} <span class="klein">(${ts.length})</span></summary>${ts.map(karte).join('')}</details>`; }).join('') +
     (sonst.length ? `<details style="margin:14px 0"><summary style="font-weight:600;cursor:pointer">Was sonst bewegt – Land & bundesweit <span class="klein">(${sonst.length})</span></summary><p class="klein">Starke Themen ohne direkten Bezug zu eurem Gebiet – oft lohnt ein Lokalbezug.</p>${sonst.map(karte).join('')}</details>` : '') +
