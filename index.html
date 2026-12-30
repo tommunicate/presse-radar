@@ -2267,12 +2267,24 @@ const EART = { aussendung: '📨 Aussendung', mail: '✉ Mail', anruf: '📞 Anr
 let mkDaten = [], mkAbm = new Set(), mkSuchTimer = null, mkGebiete = null;
 const ichName = async () => { const u = (await sb.auth.getUser()).data.user; return u?.user_metadata?.name || u?.email || ''; };
 const mkName = (k) => [k.vorname, k.nachname].filter(Boolean).join(' ') || (k.name && !/^damen und herren$/i.test(k.name) ? k.name : '');
+// Der Server liefert höchstens 1000 Zeilen pro Abfrage – der Pool ist größer, also seitenweise laden
+async function alleKontakte() {
+  const felder = 'id,email,anrede,name,vorname,nachname,medium,medium_roh,ressort,telefon,reichweite,laender,gebiete,nimmt_lokales,aktiv,intern,privat_org,aussortiert,pruefen,bereinigt,einteilung_hand,ki_eingeteilt_am,ki_aussortieren,zustaendig,ressort_kat,art,marker_hand,medientyp,quelle_url,kontakt_stern(organisation_id)';
+  let alle = [];
+  for (let von = 0; von < 20000; von += 1000) {
+    const { data, error } = await sb.from('medienkontakt').select(felder).order('medium').order('nachname').order('id').range(von, von + 999);
+    if (error) return { data: null, error };
+    alle = alle.concat(data || []);
+    if (!data || data.length < 1000) break;
+  }
+  return { data: alle, error: null };
+}
 async function kontakteLaden() {
   $('mkStatus').textContent = 'Lädt …';
   const org = $('einheit').value, heute = new Date().toISOString().slice(0, 10);
   if (!mkGebiete) { const { data: g } = await sb.from('gebiet').select('code,name,land').order('land').order('name'); mkGebiete = g || []; }
   const [{ data, error }, { data: ab }, { data: fae }] = await Promise.all([
-    sb.from('medienkontakt').select('id,email,anrede,name,vorname,nachname,medium,medium_roh,ressort,telefon,reichweite,laender,gebiete,nimmt_lokales,aktiv,intern,privat_org,aussortiert,pruefen,bereinigt,einteilung_hand,ki_eingeteilt_am,ki_aussortieren,zustaendig,ressort_kat,art,marker_hand,medientyp,quelle_url,kontakt_stern(organisation_id)').order('medium').order('nachname').limit(3000),
+    alleKontakte(),
     sb.from('kontakt_abmeldung').select('kontakt_id,organisation_id'),
     sb.from('kontakt_betreuer').select('id,thema,person,naechste_wiedervorlage,kontakt:kontakt_id(id,name,vorname,nachname,medium,email)').eq('organisation_id', org).lte('naechste_wiedervorlage', heute).order('naechste_wiedervorlage')]);
   if (error) { $('mkStatus').innerHTML = '<span class="fehler">' + esc(error.message) + '</span>'; return; }
