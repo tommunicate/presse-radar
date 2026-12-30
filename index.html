@@ -41,6 +41,11 @@
   .fass { display:inline-block; margin:0 6px 6px 0; padding:3px 10px; border-radius:999px; border:1px solid var(--ln); background:#fff; font-size:13px; cursor:pointer; }
   .fass.aktiv { background:var(--tx); color:#fff; border-color:var(--tx); }
 [hidden] { display: none !important; }
+  /* Phase 4: Oberfläche je Rolle – „nur Lesen“ sieht alles, aber keine Knöpfe zum Ändern (die echten Sperren liegen in der Datenbank) */
+  body.nur-lesen button.primar:not(.verwalten), body.nur-lesen [data-schreiben], body.nur-lesen [data-eigen], body.nur-lesen [data-verwerfen],
+  body.nur-lesen [data-versendet], body.nur-lesen [data-website], body.nur-lesen #btnUpload, body.nur-lesen #mkNeu, body.nur-lesen #mkImportBtn,
+  body.nur-lesen #tab-plan form, body.nur-lesen [data-tab="verteiler"], body.nur-lesen.kein-verwalten [data-tab="einstellungen"],
+  body.nur-lesen [data-mk-ki], body.nur-lesen [data-vt-weg] { display:none !important; }
 </style>
 </head>
 <body>
@@ -77,7 +82,8 @@
   <header>
     <a href="./" id="logoStart" title="Zur Startseite" style="color:inherit;text-decoration:none"><b>KPÖ Presse-Radar</b></a>
     <select id="einheit" aria-label="Einheit"></select>
-    <select id="ansicht" aria-label="Ansicht als" title="Nur Super-Admin: die App so sehen, wie die Admins einer Einheit sie sehen" hidden></select>
+    <select id="ansicht" aria-label="Ansicht als" title="Nur Super-Admin: die App so sehen, wie eine Einheit sie sieht" hidden></select>
+    <select id="ansichtRolle" aria-label="mit Rolle" hidden><option value="admin">als Admin</option><option value="redaktion">als Redaktion</option><option value="lesen">als nur Lesen</option></select>
     <span id="kontingent" class="klein"></span>
     <a href="#" id="antragHinweis" class="chip" style="background:#fff3cd;color:#7a5b00;text-decoration:none" hidden></a>
     <span style="flex:1"></span>
@@ -85,6 +91,7 @@
     <button id="abmelden">Abmelden</button>
   </header>
   <div id="ansichtBanner" class="warn" style="margin:0;border-radius:0" hidden></div>
+  <div id="rolleBanner" class="hinweis" style="margin:0;border-radius:0;background:#eef6ff" hidden></div>
   <main>
     <nav>
       <button data-tab="radar" class="aktiv">Radar</button>
@@ -290,7 +297,7 @@
           <input id="zgMail" type="email" placeholder="Mail-Adresse der Person" required style="min-width:240px">
           <select id="zgMailOrg"></select>
           <select id="zgMailRolle"><option value="redaktion">Redaktion</option><option value="admin">Admin</option><option value="lesen">nur Lesen</option></select>
-          <button class="primar">Person dazugeben</button> <span id="zgMailStatus" class="klein"></span>
+          <button class="primar verwalten">Person dazugeben</button> <span id="zgMailStatus" class="klein"></span>
         </form>
         <div id="zugangListe" class="klein"></div>
       </div>
@@ -357,7 +364,21 @@ const sb = createClient('https://jxigkyyfuruwzljybvcy.supabase.co', 'sb_publisha
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
 const zeit = (t) => t ? new Date(t).toLocaleString('de-AT', { weekday:'short', day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit' }) : '';
-let einheiten = [], gebietName = {}, adminOrgs = new Set();
+let einheiten = [], gebietName = {}, adminOrgs = new Set(), ansichtRolle = null, rechte = null;
+// Rechte in der gewählten Einheit -> Oberfläche (nur Lesen blendet Knöpfe aus)
+async function rechteLaden(org) {
+  let r = (await sb.rpc('meine_rechte', { p_org: org })).data || { schreiben: false, verwalten: false, rolle: 'lesen' };
+  if ($('ansicht').value && ansichtRolle) r = { ...r, schreiben: ansichtRolle !== 'lesen' && r.schreiben, verwalten: ansichtRolle === 'admin', rolle: ansichtRolle };
+  rechte = r;
+  document.body.classList.toggle('nur-lesen', !r.schreiben);
+  document.body.classList.toggle('kein-verwalten', !r.verwalten);
+  $('rolleBanner').hidden = !!r.schreiben;
+  $('rolleBanner').innerHTML = r.verwalten
+    ? '<b>Hier nur lesen:</b> In dieser Einheit seht ihr alles, schreibt und verschickt aber nicht selbst. Leute verwalten geht unter Einstellungen.'
+    : '<b>Nur lesen:</b> Du siehst hier alles, kannst aber nichts ändern oder verschicken. Mehr Rechte vergibt ein Admin deiner Einheit.';
+  const aktiv = document.querySelector('nav button.aktiv')?.dataset.tab;
+  if (!r.schreiben && (aktiv === 'verteiler' || (aktiv === 'einstellungen' && !r.verwalten))) tabZeigen('radar');
+}
 // Einheiten gruppiert: Bund, dann je Land das Land und seine Gruppen
 function einheitOptionen(liste, sel, praefix = '') {
   const bund = liste.filter((o) => o.ebene === 'bund'), laender = liste.filter((o) => o.ebene === 'land');
@@ -390,7 +411,7 @@ async function start() {
   const [{ data: su }, { data: ao }] = await Promise.all([sb.rpc('ist_super_admin'), sb.rpc('admin_orgs')]);
   adminOrgs = new Set((ao || []).map((x) => typeof x === 'string' ? x : Object.values(x)[0]));
   // Super-Admin: „Ansicht als“ – zeigt die App so, wie die Admins einer Einheit sie sehen (nur Oberfläche, Rechte bleiben)
-  let ansicht = null; try { ansicht = sessionStorage.getItem('ansichtAls'); } catch {}
+  let ansicht = null; try { ansicht = sessionStorage.getItem('ansichtAls'); ansichtRolle = sessionStorage.getItem('ansichtRolle') || 'admin'; } catch {}
   if (su) {
     $('ansicht').hidden = false;
     $('ansicht').innerHTML = '<option value="">Ansicht: alles (Super-Admin)</option>' + einheitOptionen(einheiten, ansicht, 'Ansicht als ');
@@ -399,12 +420,13 @@ async function start() {
     const unter = new Set([ansicht]); let mehr = true;
     while (mehr) { mehr = false; for (const o of einheiten) if (o.eltern_id && unter.has(o.eltern_id) && !unter.has(o.id)) { unter.add(o.id); mehr = true; } }
     const ziel = einheiten.find((o) => o.id === ansicht);
-    einheiten = einheiten.filter((o) => unter.has(o.id)); adminOrgs = unter;
+    einheiten = einheiten.filter((o) => unter.has(o.id)); adminOrgs = ansichtRolle === 'admin' ? unter : new Set();
+    $('ansichtRolle').hidden = false; $('ansichtRolle').value = ansichtRolle;
     const echt = sb.rpc.bind(sb);
     sb.rpc = (fn, ...a) => fn === 'ist_super_admin' ? Promise.resolve({ data: false, error: null })
       : fn === 'ist_bund_admin' ? Promise.resolve({ data: ziel.ebene === 'bund', error: null }) : echt(fn, ...a);
     $('ansichtBanner').hidden = false;
-    $('ansichtBanner').innerHTML = `<b>Vorschau:</b> So sehen Admins von ${esc(ziel.name)} die App. Im Hintergrund hast du weiter alle Rechte – Änderungen wirken also echt. <button data-ansicht-zurueck>Zurück zur vollen Ansicht</button>`;
+    $('ansichtBanner').innerHTML = `<b>Vorschau:</b> So sieht ${{ admin: 'ein Admin', redaktion: 'die Redaktion', lesen: 'jemand mit „nur Lesen“' }[ansichtRolle] || 'ein Admin'} von ${esc(ziel.name)} die App. Im Hintergrund hast du weiter alle Rechte – Änderungen wirken also echt. <button data-ansicht-zurueck>Zurück zur vollen Ansicht</button>`;
   }
   $('einheit').innerHTML = einheitOptionen(einheiten);
   const gemerkt = (() => { try { return localStorage.getItem('einheit'); } catch { return null; } })();
@@ -417,7 +439,7 @@ async function laden() {
   const org = $('einheit').value;
   try { localStorage.setItem('einheit', org); } catch {}
   $('entwurf').hidden = true;
-  kontingent(org); radar(org); plan(org); entwuerfe(org); einstellungen(org); verteilerLaden(org); ebenenKasten(org);
+  rechteLaden(org); kontingent(org); radar(org); plan(org); entwuerfe(org); einstellungen(org); verteilerLaden(org); ebenenKasten(org);
 }
 
 async function kontingent(org) {
@@ -505,7 +527,7 @@ async function plan(org) {
   const von21 = new Date(heute.getTime() - 21 * 864e5).toISOString().slice(0, 10);
   await sb.rpc('medienecho_suchen', { p_org: org });
   const [p, t, me, po] = await Promise.all([
-    sb.from('plan_eintrag').select('id,datum,titel,art,status,automatisch,termin_id,aussendung_id,medienecho').eq('organisation_id', org).neq('status', 'verworfen').or(`datum.gte.${von},datum.is.null,and(status.eq.versendet,datum.gte.${von21})`).order('datum', { ascending: true, nullsFirst: true }).limit(200),
+    sb.from('plan_eintrag').select('id,datum,titel,art,status,automatisch,termin_id,aussendung_id,medienecho,aussendung:aussendung_id(website_am)').eq('organisation_id', org).neq('status', 'verworfen').or(`datum.gte.${von},datum.is.null,and(status.eq.versendet,datum.gte.${von21})`).order('datum', { ascending: true, nullsFirst: true }).limit(200),
     sb.from('termin').select('id,beginn,ganztags,titel,ort,art,presserelevant,quelle,aussendung_id').eq('organisation_id', org).gte('beginn', von).order('beginn').limit(200),
     sb.from('medienecho').select('id,plan_eintrag_id,url,medium,titel,datum,herkunft,status').eq('organisation_id', org).neq('status', 'abgelehnt').order('datum', { ascending: false }),
     sb.rpc('plan_oben', { p_org: org })
@@ -544,7 +566,10 @@ async function plan(org) {
   const kopf = (txt, n, extra = '') => `<h3 style="margin:18px 0 8px;font-size:15px">${txt} <span class="klein">(${n})</span>${extra}</h3>`;
   const offenEcho = versendet.filter((z) => (planEcho[z.x.id] || []).some((m) => m.status === 'vorschlag')).length;
   const versendetBlock = versendet.length ? `<details id="planVersendet" ${planVersendetOffen || versendet.some((z) => z.x.id === offenesEcho) ? 'open' : ''} style="margin:0 0 10px;border:1px solid var(--ln);border-radius:10px;padding:8px 12px;background:#fff"><summary style="cursor:pointer"><b>Versendet</b> <span class="klein">(${versendet.length}, letzte 3 Wochen, neueste zuerst – Medienecho prüfen)</span>${offenEcho ? ` <span class="chip" style="background:#fff3cd;color:#7a5b00">${offenEcho} mit Medienecho-Vorschlägen</span>` : ''}</summary>${versendet.map(zeile).join('')}</details>` : '';
-  $('planListe').innerHTML = obenBlock + versendetBlock
+  // Nach dem Versand: schon auf der Website? (vergisst man leicht)
+  const ohneWeb = versendet.filter((z) => z.x.aussendung_id && !z.x.aussendung?.website_am && z.tag && z.tag.getTime() > hT - 30 * 864e5);
+  const webBlock = ohneWeb.length ? `<div class="warn" style="margin:0 0 10px">🌐 <b>Noch nicht auf der Website (${ohneWeb.length}):</b>${ohneWeb.map((z) => `<div class="zeile" style="padding:4px 0"><span>${esc(z.x.titel)} <span class="klein">· versendet ${tagText(z.tag)}</span></span><button data-website="${z.x.aussendung_id}">Ist online</button></div>`).join('')}</div>` : '';
+  $('planListe').innerHTML = webBlock + obenBlock + versendetBlock
     + kopf('Heute & demnächst', kommend.length) + (kommend.length ? kommend.map(zeile).join('') : '<div class="leer">Nichts geplant. Oben einen Termin eintragen oder im Radar eine Aussendung schreiben.</div>')
     + (liegen.length ? kopf('Liegen geblieben', liegen.length, ' <span class="klein">– Datum vorbei, noch nicht versendet</span>') + liegen.map(zeile).join('') : '')
     + (ohne.length ? kopf('Ohne Datum', ohne.length) + ohne.map(zeile).join('') : '');
@@ -820,6 +845,7 @@ $('logoStart').addEventListener('click', (e) => {
   $('entwurf').hidden = true; $('vtDetail').hidden = true; if ($('eigenKarte')) $('eigenKarte').hidden = true;
   tabZeigen('radar'); window.scrollTo({ top: 0, behavior: 'smooth' }); radar($('einheit').value);
 });
+$('ansichtRolle').addEventListener('change', () => { try { sessionStorage.setItem('ansichtRolle', $('ansichtRolle').value); } catch {} location.reload(); });
 $('ansicht').addEventListener('change', () => { try { $('ansicht').value ? sessionStorage.setItem('ansichtAls', $('ansicht').value) : sessionStorage.removeItem('ansichtAls'); } catch {} location.reload(); });
 $('ansichtBanner').addEventListener('click', (e) => { if (e.target.closest('[data-ansicht-zurueck]')) { try { sessionStorage.removeItem('ansichtAls'); } catch {} location.reload(); } });
 $('einheit').addEventListener('change', () => {
@@ -1225,7 +1251,7 @@ $('entwurf').addEventListener('click', async (e) => {
         $('eVersandStatus').textContent = r.offen ? `Verschickt … noch ${r.offen} offen` : 'Fertig verschickt.';
       } while (r.offen > 0 && (r.gesendet > 0 || r.fehler > 0));
     } catch (x) { $('eVersandStatus').innerHTML = '<span class="fehler">' + esc(x.message) + ' Der Rest kann mit „Fortsetzen“ nachgeschickt werden.</span>'; }
-    const status = $('eVersandStatus').innerHTML;
+    const status = $('eVersandStatus').innerHTML + (/Fertig verschickt/.test($('eVersandStatus').textContent) ? websiteBox(offen.a.id) : '');
     await oeffnen(offen.a.id); plan($('einheit').value);
     if ($('eVersandStatus')) $('eVersandStatus').innerHTML = status;
     return;
@@ -1629,6 +1655,16 @@ $('entwurf').addEventListener('input', (e) => {
   $('ePoolRest').innerHTML = treffer.map((x) => `<label style="display:flex;gap:6px;padding:2px 0"><input type="checkbox" data-pool-wahl="${x.kontakt_id}"> <span><b>${esc(x.medium || x.email)}</b>${x.ressort ? ' · ' + esc(x.ressort) : ''}${x.name ? ' · ' + esc(x.name) : ''} <span class="klein">${esc(x.email)}</span></span></label>`).join('') || (q.length >= 2 ? '<span class="klein">Nichts gefunden. Neue Kontakte im Tab „Medienkontakte“ anlegen.</span>' : '');
 });
 $('entwurf').addEventListener('click', (e) => { if (e.target.dataset.poolNeu !== undefined) { e.preventDefault(); $('ePool').textContent = 'KI sucht neu …'; poolLaden(true); } });
+const websiteBox = (id) => `<div class="warn" style="margin-top:8px">🌐 <b>Schon auf die Website hochgeladen?</b> Das vergisst man leicht – bitte gleich erledigen. <button data-website="${id}">Ja, ist online</button></div>`;
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest && e.target.closest('[data-website]'); if (!b) return;
+  b.disabled = true;
+  const { error } = await sb.from('aussendung').update({ website_am: new Date().toISOString() }).eq('id', b.dataset.website);
+  if (error) { b.disabled = false; alert(error.message); return; }
+  const box = b.closest('.warn'); if (box && box.querySelectorAll('[data-website]').length <= 1) box.outerHTML = '<div class="klein" style="margin:6px 0">✓ Auf der Website – danke!</div>';
+  else b.closest('.zeile')?.remove();
+  plan($('einheit').value);
+});
 async function versandAufruf(body) {
   const { data, error } = await sb.functions.invoke('versand', { body: { org: $('einheit').value, ...body } });
   if (error) { let text = error.message; try { text = (await error.context.json()).fehler; } catch {} throw new Error(text); }
@@ -1793,7 +1829,7 @@ async function antraegeLaden() {
       <b>${esc(a.name || '')}</b> · ${esc(a.email)} · <span class="klein">${zeit(a.erstellt_am)}</span><br>
       Wunsch: ${esc(a.wunsch_einheit || '–')}${a.funktion ? ' · ' + esc(a.funktion) : ''}${a.begruendung ? '<br><i>' + esc(a.begruendung) + '</i>' : ''}<br>
       ${a.status === 'offen' ? `<select data-ag-org="${a.id}" multiple size="5" title="Mehrere Einheiten mit Strg/Cmd auswählen" style="min-width:280px;vertical-align:top">${opts(a.wunsch_org)}</select> <select data-ag-rolle="${a.id}"><option value="admin">Admin</option><option value="redaktion" selected>Redaktion</option><option value="lesen">nur Lesen</option></select>
-        <button class="primar" data-ag-ja="${a.id}">Freischalten</button> <button data-ag-nein="${a.id}">Ablehnen</button>`
+        <button class="primar verwalten" data-ag-ja="${a.id}">Freischalten</button> <button data-ag-nein="${a.id}">Ablehnen</button>`
         : a.status === 'freigeschaltet' ? `✓ freigeschaltet: ${esc(einheiten.find((o) => o.id === a.organisation_id)?.name || '')} (${ROL[a.rolle] || a.rolle || ''})` : '✗ abgelehnt'}</div>`).join('');
 }
 $('antragHinweis').addEventListener('click', (e) => { e.preventDefault(); tabZeigen('einstellungen'); $('karteAntraege').scrollIntoView({ behavior: 'smooth' }); });

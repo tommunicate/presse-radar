@@ -27,24 +27,30 @@
   .vor ins { background:#dcfce7; color:#1d7a3a; text-decoration:none; margin-left:2px; }
   .vor { cursor:pointer; }
   .antwort { background:var(--okbg); color:var(--ok); padding:10px 14px; border-radius:8px; }
+  .foto img { cursor:zoom-in; }
+  .foto button { padding:4px 10px; font-size:13px; margin-top:4px; }
+  #gross { position:fixed; inset:0; background:rgba(0,0,0,.85); display:none; align-items:center; justify-content:center; z-index:20; cursor:zoom-out; flex-direction:column; gap:8px; }
+  #gross img { max-width:94vw; max-height:84vh; border-radius:6px; }
+  #gross div { color:#fff; font-size:14px; text-align:center; max-width:90vw; }
 </style>
 </head>
 <body>
 <header>KPÖ · Aussendung zur Freigabe</header>
 <main>
-  <div id="hilfe" class="karte klein" hidden>Zum Kommentieren eine Textstelle markieren und auf „Kommentieren“ tippen. Dein Name: <input id="name" placeholder="z. B. Tobias" style="max-width:180px"></div>
+  <div id="hilfe" class="karte klein" hidden>Zum Kommentieren eine Textstelle markieren und auf „Kommentieren“ tippen. Fotos zum Vergrößern antippen. Dein Name: <input id="name" placeholder="z. B. Tobias" style="max-width:180px"></div>
   <div id="inhalt" class="karte">Lädt …</div>
   <div id="kommentarBox" class="karte" hidden>
     <label class="klein">Markierte Stelle</label>
     <div id="kStelle" style="margin:4px 0 12px;padding:8px 10px;background:#fff1a8;border-radius:8px"></div>
-    <label class="klein">Ersetzen durch (leer lassen, wenn du nur kommentieren willst)</label>
-    <textarea id="kVorschlag" style="min-height:60px" placeholder="Neuer Text für diese Stelle"></textarea>
+    <div id="kVorschlagZeile"><label class="klein">Ersetzen durch (leer lassen, wenn du nur kommentieren willst)</label>
+    <textarea id="kVorschlag" style="min-height:60px" placeholder="Neuer Text für diese Stelle"></textarea></div>
     <label class="klein">Kommentar (optional)</label>
     <textarea id="kText" placeholder="z. B. Hier bitte das Datum ergänzen" style="min-height:60px"></textarea>
     <p style="display:flex;gap:8px;margin:10px 0 0"><button class="ja" id="kSpeichern">Kommentar speichern</button><button id="kAbbrechen">Abbrechen</button></p>
   </div>
   <div id="kommentare" class="karte" hidden></div>
   <button id="knopf">Kommentieren</button>
+  <div id="gross" role="dialog" aria-label="Foto groß"><img alt=""><div></div></div>
   <div id="frage" class="karte" hidden>
     <b>Passt die Aussendung so?</b>
     <p class="klein">Einzelne Stellen kommentierst du direkt im Text. Hier ist Platz für eine allgemeine Anmerkung.</p>
@@ -117,7 +123,7 @@ $('name').addEventListener('change', () => { try { localStorage.setItem('freigab
 
 function markieren() {
   const box = document.getElementById('dok'); if (!box || !daten) return;
-  box.innerHTML = `<h1 style="font-family:Arial,sans-serif;font-size:26px;font-weight:bold;color:#990000;line-height:1.2;margin:4px 0 16px">${esc(daten.titel)}</h1><div class="text">${absaetze(daten.text)}</div>` + ((daten.fotos || []).length ? `<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px">${daten.fotos.map((f) => `<figure style="margin:0;width:220px"><img src="${esc(SB_URL + '/storage/v1/object/public/medien/' + f.pfad)}" alt="" style="width:100%;border-radius:6px"><figcaption style="font-size:13px;color:#555">${esc([f.unterschrift, f.credit].filter(Boolean).join(' · '))}</figcaption></figure>`).join('')}</div>` : '');
+  box.innerHTML = `<h1 style="font-family:Arial,sans-serif;font-size:26px;font-weight:bold;color:#990000;line-height:1.2;margin:4px 0 16px">${esc(daten.titel)}</h1><div class="text">${absaetze(daten.text)}</div>` + ((daten.fotos || []).length ? `<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px">${daten.fotos.map((f, i) => `<figure class="foto" style="margin:0;width:220px"><img src="${esc(SB_URL + '/storage/v1/object/public/medien/' + f.pfad)}" data-gross="${i}" alt="Foto ${i + 1}" title="Zum Vergrößern antippen" style="width:100%;border-radius:6px"><figcaption style="font-size:13px;color:#555"><b>Foto ${i + 1}</b>${[f.unterschrift, f.credit].filter(Boolean).length ? ' · ' + esc([f.unterschrift, f.credit].filter(Boolean).join(' · ')) : ''}${fotoKommentare(i)}</figcaption><button data-foto-kom="${i}">Zu diesem Foto kommentieren</button></figure>`).join('')}</div>` : '');
   for (const k of liste.filter((k) => k.stelle && !k.erledigt)) {
     const walker = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
     let n; while ((n = walker.nextNode())) {
@@ -132,10 +138,26 @@ function markieren() {
     }
   }
 }
+const fotoStelle = (i) => { const f = daten.fotos[i] || {}; return `Foto ${i + 1}` + (f.unterschrift ? ': ' + f.unterschrift : f.dateiname ? ': ' + f.dateiname : ''); };
+const fotoKommentare = (i) => { const n = liste.filter((k) => k.stelle === fotoStelle(i) && !k.erledigt).length; return n ? ` · <span style="color:#a06a00">💬 ${n}</span>` : ''; };
+let fotoModus = false;
+document.addEventListener('click', (e) => {
+  const g = e.target.closest && e.target.closest('[data-gross]');
+  if (g) { const f = daten.fotos[Number(g.dataset.gross)]; const box = $('gross');
+    box.querySelector('img').src = SB_URL + '/storage/v1/object/public/medien/' + (f.gross || f.pfad);
+    box.querySelector('div').textContent = [fotoStelle(Number(g.dataset.gross)), f.credit].filter(Boolean).join(' · ');
+    box.style.display = 'flex'; return; }
+  if (e.target.closest && e.target.closest('#gross')) { $('gross').style.display = 'none'; return; }
+  const fk = e.target.closest && e.target.closest('[data-foto-kom]');
+  if (fk) { stelle = fotoStelle(Number(fk.dataset.fotoKom)); fotoModus = true;
+    $('kStelle').textContent = '📷 ' + stelle; $('kText').value = ''; $('kVorschlag').value = ''; $('kVorschlagZeile').hidden = true;
+    $('kommentarBox').hidden = false; $('kText').focus(); $('kommentarBox').scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+});
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') $('gross').style.display = 'none'; });
 function kommentareZeigen() {
   $('kommentare').hidden = !liste.length;
   $('kommentare').innerHTML = '<b>Kommentare</b>' + liste.map((k) => `<div class="kom ${k.erledigt ? 'erl' : ''}" id="k-${k.id}">
-    ${k.vorschlag ? `<div><s style="color:#a00">${esc(k.stelle)}</s> → <b style="color:var(--ok)">${esc(k.vorschlag)}</b></div>` : k.stelle ? `<div class="zitat">„${esc(k.stelle)}“</div>` : ''}${esc(k.kommentar || '')}
+    ${k.vorschlag ? `<div><s style="color:#a00">${esc(k.stelle)}</s> → <b style="color:var(--ok)">${esc(k.vorschlag)}</b></div>` : k.stelle && /^Foto \d+/.test(k.stelle) ? `<div class="zitat">📷 ${esc(k.stelle)}</div>` : k.stelle ? `<div class="zitat">„${esc(k.stelle)}“</div>` : ''}${esc(k.kommentar || '')}
     <div class="klein">${esc(k.von || 'ohne Name')} · ${new Date(k.erstellt_am).toLocaleString('de-AT', { day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit' })}${k.erledigt ? ' · erledigt' : ''}</div></div>`).join('');
   markieren();
 }
@@ -159,14 +181,15 @@ document.addEventListener('selectionchange', () => setTimeout(auswahlPruefen, 30
 $('knopf').addEventListener('mousedown', (e) => e.preventDefault());
 $('knopf').addEventListener('click', () => {
   $('knopf').style.display = 'none';
+  fotoModus = false; $('kVorschlagZeile').hidden = false;
   $('kStelle').textContent = '„' + stelle + '“'; $('kText').value = ''; $('kVorschlag').value = '';
   $('kommentarBox').hidden = false; $('kVorschlag').focus();
   $('kommentarBox').scrollIntoView({ behavior: 'smooth', block: 'center' });
 });
 $('kAbbrechen').addEventListener('click', () => { $('kommentarBox').hidden = true; });
 $('kSpeichern').addEventListener('click', async () => {
-  const vorschlag = $('kVorschlag').value.trim(), geaendert = vorschlag && vorschlag !== stelle;
-  if (!$('kText').value.trim() && !geaendert) { alert('Bitte die Stelle umschreiben oder einen Kommentar eingeben.'); return; }
+  const vorschlag = fotoModus ? '' : $('kVorschlag').value.trim(), geaendert = vorschlag && vorschlag !== stelle;
+  if (!$('kText').value.trim() && !geaendert) { alert(fotoModus ? 'Bitte einen Kommentar zum Foto eingeben.' : 'Bitte die Stelle umschreiben oder einen Kommentar eingeben.'); return; }
   const { error } = await sb.rpc('freigabe_kommentieren', { p_token: token, p_stelle: stelle, p_kommentar: $('kText').value, p_von: $('name').value, p_vorschlag: geaendert ? vorschlag : null });
   if (error) { alert(error.message); return; }
   $('kommentarBox').hidden = true; window.getSelection().removeAllRanges(); kommentareLaden();
