@@ -302,8 +302,8 @@
       <div class="hinweis zeile">
         <span style="display:flex;gap:6px;flex-wrap:wrap;flex:1">
           <input id="mkSuche" placeholder="Suchen: Name, Medium, Mail, Ressort …" style="flex:1;min-width:220px">
-          <select id="mkReich"><option value="">alle Reichweiten</option><option value="bund">bundesweit</option><option value="land">Land</option><option value="region">Region</option><option value="bezirk">Bezirk</option></select>
-          <select id="mkLand"><option value="">alle Länder</option><option value="W">Wien</option><option value="N">NÖ</option><option value="O">OÖ</option><option value="S">Salzburg</option><option value="T">Tirol</option><option value="V">Vorarlberg</option><option value="K">Kärnten</option><option value="St">Steiermark</option><option value="B">Burgenland</option></select>
+          <select id="mkReich"><option value="">alle Ressorts</option><option value="allgemein">allgemeine Redaktion</option><option value="lokales">Lokales/Chronik</option><option value="politik">Politik</option><option value="wirtschaft">Wirtschaft</option><option value="soziales">Soziales/Gesundheit</option><option value="wohnen_umwelt">Wohnen/Verkehr/Umwelt</option><option value="kultur_bildung">Kultur/Bildung</option><option value="international">International</option></select>
+          <select id="mkLand"><option value="">alle Gebiete</option><option value="AT">bundesweit</option><option value="ST">Südtirol</option><option value="W">Wien</option><option value="N">NÖ</option><option value="O">OÖ</option><option value="S">Salzburg</option><option value="T">Tirol</option><option value="V">Vorarlberg</option><option value="K">Kärnten</option><option value="St">Steiermark</option><option value="B">Burgenland</option></select>
           <label class="klein"><input type="checkbox" id="mkStern"> nur ⭐</label>
           <label class="klein"><input type="checkbox" id="mkIntern"> intern zeigen</label>
           <label class="klein"><input type="checkbox" id="mkAb"> abgemeldete/aussortierte zeigen</label>
@@ -2255,6 +2255,14 @@ $('ebInhalt').addEventListener('click', async (e) => {
 // ================= Medienkontakte (gemeinsamer Pool) =================
 const REICH = { bund: 'bundesweit', land: 'Land', region: 'Region', bezirk: 'Bezirk' };
 const LAND = { W: 'Wien', N: 'NÖ', O: 'OÖ', S: 'Salzburg', T: 'Tirol', V: 'Vorarlberg', K: 'Kärnten', St: 'Steiermark', B: 'Burgenland' };
+// Neues Modell: jede Adresse hat Gebiet (zustaendig), Ressort und Art
+const RKAT = { allgemein: 'allgemeine Redaktion', lokales: 'Lokales/Chronik', politik: 'Politik', wirtschaft: 'Wirtschaft', soziales: 'Soziales/Gesundheit', wohnen_umwelt: 'Wohnen/Verkehr/Umwelt', kultur_bildung: 'Kultur/Bildung', international: 'International' };
+const LANDVOLL = { W: 'Wien', N: 'Niederösterreich', O: 'Oberösterreich', S: 'Salzburg', T: 'Tirol', V: 'Vorarlberg', K: 'Kärnten', St: 'Steiermark', B: 'Burgenland' };
+const gebLabel = (c) => c === 'AT' ? 'ganz Österreich' : c === 'ST' ? 'Südtirol' : LANDVOLL[c] ? 'Land ' + LANDVOLL[c] : (gebietName[c] || c);
+const gebOptionen = () => [['AT', 'ganz Österreich'], ...Object.entries(LANDVOLL).map(([c, n]) => [c, 'Land ' + n]), ['ST', 'Südtirol'],
+  ...(mkGebiete || []).map((g) => [g.code, `${g.name} (${LAND[g.land] || g.land})`])];
+const gebAusText = (t) => (gebOptionen().find(([, n]) => n === t) || [])[0];
+const gebImLand = (codes, l) => (codes || []).some((c) => c === l || (mkGebiete || []).some((g) => g.code === c && g.land === l));
 const EART = { aussendung: '📨 Aussendung', mail: '✉ Mail', anruf: '📞 Anruf', treffen: '☕ Treffen', anfrage: '❓ Anfrage', notiz: '📝 Notiz', medienecho: '📰 Medienecho' };
 let mkDaten = [], mkAbm = new Set(), mkSuchTimer = null, mkGebiete = null;
 const ichName = async () => { const u = (await sb.auth.getUser()).data.user; return u?.user_metadata?.name || u?.email || ''; };
@@ -2264,7 +2272,7 @@ async function kontakteLaden() {
   const org = $('einheit').value, heute = new Date().toISOString().slice(0, 10);
   if (!mkGebiete) { const { data: g } = await sb.from('gebiet').select('code,name,land').order('land').order('name'); mkGebiete = g || []; }
   const [{ data, error }, { data: ab }, { data: fae }] = await Promise.all([
-    sb.from('medienkontakt').select('id,email,anrede,name,vorname,nachname,medium,medium_roh,ressort,telefon,reichweite,laender,gebiete,nimmt_lokales,aktiv,intern,privat_org,aussortiert,pruefen,bereinigt,einteilung_hand,ki_eingeteilt_am,ki_aussortieren,kontakt_stern(organisation_id)').order('medium').order('nachname').limit(3000),
+    sb.from('medienkontakt').select('id,email,anrede,name,vorname,nachname,medium,medium_roh,ressort,telefon,reichweite,laender,gebiete,nimmt_lokales,aktiv,intern,privat_org,aussortiert,pruefen,bereinigt,einteilung_hand,ki_eingeteilt_am,ki_aussortieren,zustaendig,ressort_kat,art,marker_hand,medientyp,quelle_url,kontakt_stern(organisation_id)').order('medium').order('nachname').limit(3000),
     sb.from('kontakt_abmeldung').select('kontakt_id,organisation_id'),
     sb.from('kontakt_betreuer').select('id,thema,person,naechste_wiedervorlage,kontakt:kontakt_id(id,name,vorname,nachname,medium,email)').eq('organisation_id', org).lte('naechste_wiedervorlage', heute).order('naechste_wiedervorlage')]);
   if (error) { $('mkStatus').innerHTML = '<span class="fehler">' + esc(error.message) + '</span>'; return; }
@@ -2303,6 +2311,7 @@ $('mkKi').addEventListener('click', async (e) => {
 // ---------- Prüfliste: nur, was die Automatik nicht selbst klären kann ----------
 const LANDLANG = { W: 'Wien', N: 'Niederösterreich', O: 'Oberösterreich', S: 'Salzburg', T: 'Tirol', V: 'Vorarlberg', K: 'Kärnten', St: 'Steiermark', B: 'Burgenland' };
 const PRUEF = {
+  gebiet_fehlt: ['Gebiet fehlt', 'Ohne Gebiet kommt die Adresse in keine Auswahl. Karte öffnen und „Zuständig für“ eintragen.'],
   ausgabe_unklar: ['Landesredaktion oder bundesweit?', 'Diese Personen standen in einer Bezirksliste. Schreiben sie für die Landesredaktion oder bundesweit? (Bei „bundesweit“ bekommen sie Bezirksthemen nur, wenn das Thema groß ist.)'],
   bezirk_fehlt: ['Bezirk fehlt', 'Bezirksmedium – für welchen Bezirk schreibt die Person?'],
   bezirk_bestaetigen: ['Bezirk bestätigen', 'Bezirksmedium – der Bezirk kommt aus einer alten Liste. Stimmt er?'],
@@ -2312,7 +2321,9 @@ const PRUEF = {
 let pruefOffen = false;
 const orgLand = () => einheiten.find((x) => x.id === $('einheit').value)?.land || 'W';
 function pruefZeichnen() {
-  const extern = mkDaten.filter((k) => !k.intern), offen = extern.filter((k) => k.aktiv && (k.pruefen || []).some((p) => PRUEF[p]));
+  const extern = mkDaten.filter((k) => !k.intern);
+  extern.forEach((k) => { k.pruefen = (k.pruefen || []).filter((p) => p !== 'gebiet_fehlt'); if (!(k.zustaendig || []).length) k.pruefen = ['gebiet_fehlt', ...k.pruefen]; });
+  const offen = extern.filter((k) => k.aktiv && k.pruefen.some((p) => PRUEF[p]));
   if (!offen.length) { $('mkPruef').innerHTML = extern.length ? `<p class="klein" style="margin:0 0 8px">✓ Alle ${extern.length} Kontakte sind eingeordnet. Medien, Schreibweisen und Bezirke werden beim Hochladen automatisch vereinheitlicht.</p>` : ''; return; }
   const land = orgLand(), gruppe = (k) => Object.keys(PRUEF).find((p) => k.pruefen.includes(p));
   const kopf = (k) => `<span><b>${esc(mkName(k) || 'Redaktion')}</b> · ${esc(k.medium || '')}${k.ressort ? ' · ' + esc(k.ressort) : ''}<br><span class="klein">${esc(k.email)}</span></span>`;
@@ -2321,7 +2332,7 @@ function pruefZeichnen() {
     g === 'ausgabe_unklar' ? `<button data-pr-land="${k.id}">${esc(LANDLANG[land])}-Redaktion</button><button data-pr-bund="${k.id}">bundesweit</button>`
     : g === 'bezirk_fehlt' || g === 'bezirk_bestaetigen' ? `${g === 'bezirk_bestaetigen' ? `<button data-pr-passt="${k.id}">Passt: ${esc((k.gebiete || []).map((c) => gebietName[c] || c).join(', '))}</button>` : ''}<select data-pr-bez="${k.id}">${bezOpt(k)}</select>`
     : g === 'medium_widerspruch' ? `<button data-pr-dom="${k.id}">${esc(k.medium)} stimmt</button><button data-pr-roh="${k.id}">${esc(k.medium_roh || '')} stimmt</button>`
-    : ''}</span></div>`;
+    : ''}<button data-mk-oeffnen="${k.id}">${g === 'gebiet_fehlt' ? 'Einordnen' : 'Karte öffnen'}</button></span></div>`;
   const neu = [...new Set(offen.filter((k) => gruppe(k) === 'neues_medium').map((k) => k.medium || ''))];
   $('mkPruef').innerHTML = `<details class="warn" style="background:#eef6ff;color:#123" ${pruefOffen ? 'open' : ''}><summary><b>${offen.length} Kontakte brauchen eine kurze Entscheidung</b> – alles andere ist automatisch eingeordnet.</summary>` +
     Object.entries(PRUEF).map(([g, [titel, text]]) => {
@@ -2336,15 +2347,16 @@ async function pruefSetzen(id, upd) {
   if (error) { alert(error.message); return; }
   await kontakteLaden();
 }
-const ohnePruef = (id, weg) => (mkDaten.find((x) => x.id === id)?.pruefen || []).filter((x) => !weg.includes(x));
+const ohnePruef = (id, weg) => (mkDaten.find((x) => x.id === id)?.pruefen || []).filter((x) => !weg.includes(x) && x !== 'gebiet_fehlt');
 $('mkPruef').addEventListener('click', async (e) => {
   const d = e.target.dataset;
+  if (d.mkOeffnen) { kontaktKarte(d.mkOeffnen); return; }
   if (d.prLand) {
     const k = mkDaten.find((x) => x.id === d.prLand), l = orgLand();
     const basis = String(k.medium || '').replace(new RegExp(' (' + Object.values(LANDLANG).join('|') + ')$'), '');
-    return pruefSetzen(k.id, { reichweite: 'land', laender: [l], nimmt_lokales: true, einteilung_hand: true, pruefen: ohnePruef(k.id, ['ausgabe_unklar']), medium: basis + ' ' + LANDLANG[l] });
+    return pruefSetzen(k.id, { reichweite: 'land', laender: [l], nimmt_lokales: true, einteilung_hand: true, zustaendig: [l], marker_hand: true, pruefen: ohnePruef(k.id, ['ausgabe_unklar']), medium: basis + ' ' + LANDLANG[l] });
   }
-  if (d.prBund) return pruefSetzen(d.prBund, { reichweite: 'bund', laender: [], einteilung_hand: true, pruefen: ohnePruef(d.prBund, ['ausgabe_unklar']) });
+  if (d.prBund) return pruefSetzen(d.prBund, { reichweite: 'bund', laender: [], einteilung_hand: true, zustaendig: ['AT'], marker_hand: true, pruefen: ohnePruef(d.prBund, ['ausgabe_unklar']) });
   if (d.prPasst) return pruefSetzen(d.prPasst, { einteilung_hand: true, pruefen: ohnePruef(d.prPasst, ['bezirk_bestaetigen', 'bezirk_fehlt']) });
   if (d.prDom) return pruefSetzen(d.prDom, { pruefen: [...ohnePruef(d.prDom, ['medium_widerspruch']), 'widerspruch_ok'] });
   if (d.prRoh) { const k = mkDaten.find((x) => x.id === d.prRoh); return pruefSetzen(k.id, { medium: k.medium_roh, pruefen: [...ohnePruef(k.id, ['medium_widerspruch']), 'medium_fest'] }); }
@@ -2359,56 +2371,64 @@ $('mkPruef').addEventListener('click', async (e) => {
 $('mkPruef').addEventListener('change', (e) => {
   const id = e.target.dataset.prBez; if (!id || !e.target.value) return;
   const v = e.target.value;
-  pruefSetzen(id, { gebiete: v === '-' ? [] : [v], reichweite: v === '-' ? 'land' : 'bezirk', einteilung_hand: true, pruefen: ohnePruef(id, ['bezirk_bestaetigen', 'bezirk_fehlt']) });
+  const kk = mkDaten.find((x) => x.id === id), ll = (kk?.laender || [])[0] || orgLand();
+  pruefSetzen(id, { gebiete: v === '-' ? [] : [v], reichweite: v === '-' ? 'land' : 'bezirk', einteilung_hand: true, zustaendig: v === '-' ? [ll] : [v], marker_hand: true, pruefen: ohnePruef(id, ['bezirk_bestaetigen', 'bezirk_fehlt']) });
 });
-// ---------- Medien: einmal einordnen, gilt für alle Adressen ----------
-let mdDaten = [];
+// ---------- Medien: Gebiet einmal für alle Adressen eines Mediums setzen ----------
+let mdDaten = [], mdOffen = null;
 $('mkMedienBtn').addEventListener('click', async () => {
   const box = $('mkMedien'); box.hidden = !box.hidden; if (box.hidden) return;
   box.innerHTML = '<p class="klein">Lädt …</p>';
-  const { data, error } = await sb.rpc('medien_uebersicht');
+  const { data, error } = await sb.rpc('medien_marker');
   if (error) { box.innerHTML = '<p class="fehler">' + esc(error.message) + '</p>'; return; }
   mdDaten = data || []; medienZeichnen();
 });
+const mdTop = (o, f, n = 3) => Object.entries(o || {}).sort((a, b) => b[1] - a[1]).slice(0, n).map(([c, z]) => `${esc(f(c))} <span class="klein">${z}</span>`).join(' · ');
 function medienZeichnen() {
-  const q = ($('mdSuche')?.value || '').toLowerCase(), box = $('mkMedien'), offen = document.activeElement?.id === 'mdSuche';
+  const q = ($('mdSuche')?.value || '').toLowerCase(), box = $('mkMedien'), fokus = document.activeElement?.id === 'mdSuche';
   const liste = mdDaten.filter((m) => !q || m.name.toLowerCase().includes(q));
   box.innerHTML = `<div class="zeile"><h3 style="margin:0">Medien (${mdDaten.length})</h3><button data-md-zu>Schließen</button></div>
-    <p class="klein">Reichweite, Bundesland und „nimmt Lokales“ gelten für alle Adressen eines Mediums – außer für Kontakte, die jemand einzeln eingeordnet hat. Landesredaktionen (ORF Wien, Krone Steiermark …) erkennt die App selbst.${mkBund ? '' : ' Ändern kann das der Bund.'}</p>
+    <p class="klein">Pro Medium seht ihr, wofür die Adressen zuständig sind. „Für alle setzen“ ändert alle Adressen des Mediums – <b>außer</b> Adressen mit eigenem Bezirk (Lokalredakteur·innen) und von Hand eingeordnete.${mkBund ? '' : ' Ändern kann das der Bund – einzelne Adressen könnt ihr in der Karte einordnen.'}</p>
     <input id="mdSuche" placeholder="Medium suchen …" value="${esc(q)}" style="width:100%;max-width:320px;margin-bottom:6px">
-    <table style="width:100%;border-collapse:collapse;font-size:14px"><tr class="klein" style="text-align:left"><th>Medium</th><th>Adressen</th><th>Reichweite</th><th>Bundesländer</th><th title="überregional, bringt aber auch Lokales">nimmt Lokales</th><th title="Redakteur·innen gehören zu Bezirken">Bezirksmedium</th><th></th></tr>
-    ${liste.slice(0, 300).map((m) => `<tr style="border-top:1px solid var(--ln)" data-md="${esc(m.name)}"><td style="padding:4px">${esc(m.name)}${m.im_stamm ? '' : ' <span class="chip hg">neu</span>'}</td><td>${m.adressen}</td>
-      <td><select data-md-rw ${mkBund ? '' : 'disabled'}>${Object.entries(REICH).map(([w, t]) => `<option value="${w}" ${m.reichweite === w ? 'selected' : ''}>${t}</option>`).join('')}</select></td>
-      <td><select data-md-land multiple size="1" ${mkBund ? '' : 'disabled'} title="Mehrere mit Strg/⌘" style="min-width:110px">${Object.entries(LAND).map(([c, n]) => `<option value="${c}" ${(m.laender || []).includes(c) ? 'selected' : ''}>${n}</option>`).join('')}</select></td>
-      <td><input type="checkbox" data-md-nl ${m.nimmt_lokales ? 'checked' : ''} ${mkBund ? '' : 'disabled'}></td><td><input type="checkbox" data-md-bz ${m.bezirk ? 'checked' : ''} ${mkBund ? '' : 'disabled'}></td>
-      <td>${mkBund ? '<button data-md-los>Speichern</button>' : ''}</td></tr>`).join('')}</table>`;
-  if (offen) { $('mdSuche').focus(); $('mdSuche').setSelectionRange(q.length, q.length); }
+    <datalist id="mdGebListe">${gebOptionen().map(([, n]) => `<option value="${esc(n)}">`).join('')}</datalist>
+    <table style="width:100%;border-collapse:collapse;font-size:14px"><tr class="klein" style="text-align:left"><th>Medium</th><th>Adressen</th><th>zuständig für</th><th>Ressorts</th><th></th></tr>
+    ${liste.slice(0, 300).map((m) => `<tr style="border-top:1px solid var(--ln);vertical-align:top" data-md="${esc(m.name)}"><td style="padding:4px"><a href="#" data-md-suche>${esc(m.name)}</a></td>
+      <td>${m.adressen}${m.personen ? `<br><span class="klein">${m.personen} Personen</span>` : ''}${m.hand ? `<br><span class="klein">✋ ${m.hand} von Hand</span>` : ''}</td>
+      <td>${mdTop(m.gebiete, gebLabel) || '<span class="fehler">fehlt</span>'}</td><td class="klein">${mdTop(m.ressorts, (r) => RKAT[r] || r, 2)}</td>
+      <td>${mkBund ? (mdOffen === m.name ? `<div style="display:flex;gap:4px;flex-wrap:wrap"><input list="mdGebListe" data-md-geb placeholder="z. B. Land Wien" style="min-width:150px">
+        <select data-md-rk><option value="">Ressort lassen</option>${Object.entries(RKAT).map(([w, t]) => `<option value="${w}">${t}</option>`).join('')}</select><button data-md-los>Für alle setzen</button></div>` : '<button data-md-auf>Für alle setzen …</button>') : ''}</td></tr>`).join('')}</table>`;
+  if (fokus) { $('mdSuche').focus(); $('mdSuche').setSelectionRange(q.length, q.length); }
 }
 $('mkMedien').addEventListener('input', (e) => { if (e.target.id === 'mdSuche') medienZeichnen(); });
 $('mkMedien').addEventListener('click', async (e) => {
-  if (e.target.dataset.mdZu !== undefined) { $('mkMedien').hidden = true; return; }
-  if (e.target.dataset.mdLos === undefined) return;
-  const tr = e.target.closest('[data-md]'); e.target.disabled = true; e.target.textContent = 'Ordnet ein …';
-  const { data, error } = await sb.rpc('medium_setzen', { p_name: tr.dataset.md, p_reichweite: tr.querySelector('[data-md-rw]').value,
-    p_laender: [...tr.querySelector('[data-md-land]').selectedOptions].map((o) => o.value), p_nimmt_lokales: tr.querySelector('[data-md-nl]').checked, p_bezirk: tr.querySelector('[data-md-bz]').checked });
-  if (error) { alert(error.message); e.target.disabled = false; e.target.textContent = 'Speichern'; return; }
-  e.target.textContent = `✓ ${data?.kontakte ?? ''} Adressen`;
-  const m = mdDaten.find((x) => x.name === tr.dataset.md); if (m) m.im_stamm = true;
+  const d = e.target.dataset, tr = e.target.closest('[data-md]');
+  if (d.mdZu !== undefined) { $('mkMedien').hidden = true; return; }
+  if (d.mdSuche !== undefined) { e.preventDefault(); $('mkSuche').value = tr.dataset.md; kontakteZeichnen(); $('mkListe').scrollIntoView({ behavior: 'smooth' }); return; }
+  if (d.mdAuf !== undefined) { mdOffen = tr.dataset.md; medienZeichnen(); return; }
+  if (d.mdLos === undefined) return;
+  const c = gebAusText(tr.querySelector('[data-md-geb]').value.trim());
+  if (!c) { tr.querySelector('[data-md-geb]').focus(); tr.querySelector('[data-md-geb]').placeholder = 'Bitte aus der Liste wählen'; return; }
+  e.target.disabled = true; e.target.textContent = 'Setzt …';
+  const { data, error } = await sb.rpc('medium_gebiet_setzen', { p_name: tr.dataset.md, p_zustaendig: [c], p_ressort: tr.querySelector('[data-md-rk]').value || null });
+  if (error) { alert(error.message); e.target.disabled = false; e.target.textContent = 'Für alle setzen'; return; }
+  mdOffen = null;
+  const r = await sb.rpc('medien_marker'); mdDaten = r.data || mdDaten; medienZeichnen();
+  $('mkStatus').textContent = `✓ ${tr.dataset.md}: ${data?.kontakte ?? 0} Adressen auf „${gebLabel(c)}“ gesetzt.`;
   kontakteLaden();
 });
 const mkStern = (k) => (k.kontakt_stern || []).some((s) => s.organisation_id === $('einheit').value);
 function kontakteZeichnen() {
   const q = $('mkSuche').value.trim().toLowerCase(), rw = $('mkReich').value, la = $('mkLand').value, alle = $('mkAb').checked;
   const liste = mkDaten.filter((k) => (!q || [mkName(k), k.medium, k.email, k.ressort].some((x) => String(x || '').toLowerCase().includes(q)))
-    && (!rw || k.reichweite === rw) && (!la || (k.laender || []).includes(la)) && (!$('mkStern').checked || mkStern(k))
+    && (!rw || (k.ressort_kat || 'allgemein') === rw) && (!la || (la === 'AT' || la === 'ST' ? (k.zustaendig || []).includes(la) : gebImLand(k.zustaendig, la))) && (!$('mkStern').checked || mkStern(k))
     && ($('mkIntern').checked || !k.intern) && (alle || (!mkAbm.has(k.id) && k.aktiv)));
   $('mkStatus').textContent = `${liste.length} von ${mkDaten.length} Kontakten`;
-  $('mkListe').innerHTML = `<table style="width:100%;border-collapse:collapse;font-size:14px"><tr class="klein" style="text-align:left"><th></th><th>Name</th><th>Medium</th><th>Reichweite</th><th>Telefon</th><th></th></tr>` +
+  $('mkListe').innerHTML = `<table style="width:100%;border-collapse:collapse;font-size:14px"><tr class="klein" style="text-align:left"><th></th><th>Name</th><th>Medium</th><th>Gebiet · Ressort</th><th>Telefon</th><th></th></tr>` +
     liste.slice(0, 400).map((k) => `<tr style="border-top:1px solid var(--ln);cursor:pointer;${k.aktiv ? '' : 'opacity:.5'}" data-mk-oeffnen="${k.id}">
       <td style="width:26px"><a href="#" data-mk-stern="${k.id}" title="${mkStern(k) ? 'Stern entfernen' : 'für uns wichtig'}" style="text-decoration:none;font-size:17px">${mkStern(k) ? '⭐' : '☆'}</a></td>
       <td style="padding:5px 4px" data-mk-oeffnen="${k.id}">${esc(mkName(k) || 'Redaktion')}${(k.kontakt_stern || []).filter((s) => s.organisation_id !== $('einheit').value).length ? ` <span class="klein" title="auch andere Einheiten finden den Kontakt wichtig">+${(k.kontakt_stern || []).filter((s) => s.organisation_id !== $('einheit').value).length}⭐</span>` : ''}<br><span class="klein" data-mk-oeffnen="${k.id}">${esc(k.email)}</span></td>
       <td data-mk-oeffnen="${k.id}">${esc(k.medium || '')}${k.ressort ? '<br><span class="klein">' + esc(k.ressort) + '</span>' : ''}</td>
-      <td data-mk-oeffnen="${k.id}"><span class="chip hg">${esc(REICH[k.reichweite] || '?')}</span>${k.nimmt_lokales ? ' <span class="chip hg" title="nimmt auch Lokales">+lokal</span>' : ''} <span class="klein">${(k.laender || []).map((l) => LAND[l] || l).join(', ')}</span></td>
+      <td data-mk-oeffnen="${k.id}">${(k.zustaendig || []).slice(0, 3).map((c) => `<span class="chip hg">${esc(gebLabel(c))}</span>`).join(' ') || '<span class="chip" style="background:#fff3cd;color:#7a5b00">Gebiet fehlt</span>'}${(k.zustaendig || []).length > 3 ? ` <span class="klein">+${k.zustaendig.length - 3}</span>` : ''}<br><span class="klein">${esc(RKAT[k.ressort_kat] || RKAT.allgemein)}${k.art === 'person' ? ' · Redakteur·in' : ' · Redaktion'}${k.marker_hand ? ' · ✋ von Hand' : ''}</span></td>
       <td>${k.telefon ? `<a href="tel:${esc(k.telefon)}">${esc(k.telefon)}</a>` : ''}</td>
       <td class="klein">${k.intern ? '<span class="chip hg">intern</span> ' : ''}${k.privat_org ? '<span class="chip hg">nur für uns</span> ' : ''}${mkAbm.has(k.id) ? '<span class="chip" style="background:#fdecea;color:#8a1c12">abgemeldet</span>' : ''}${k.aussortiert ? '<span class="chip hg" title="' + esc(k.aussortiert) + '">aussortiert</span>' : !k.aktiv ? ' inaktiv' : ''}</td></tr>`).join('') + '</table>' +
     (liste.length > 400 ? `<p class="klein">… und ${liste.length - 400} weitere – bitte die Suche eingrenzen.</p>` : '');
@@ -2531,8 +2551,9 @@ async function piUebernehmen() {
 }
 
 
-const gebietWahl = (codes) => `<div id="mkGeb" style="display:flex;gap:4px;flex-wrap:wrap;align-items:center">${(codes || []).map((c) => `<span class="chip hg" data-geb="${c}">${esc(gebietName[c] || c)} <a href="#" data-geb-weg="${c}">✕</a></span>`).join('')}
-  <input list="mkGebListe" id="mkGebNeu" placeholder="Bezirk hinzufügen …" style="min-width:180px"><datalist id="mkGebListe">${(mkGebiete || []).map((g) => `<option value="${esc(g.name)} (${esc(LAND[g.land] || g.land)})">`).join('')}</datalist></div>`;
+const gebChip = (c) => `<span class="chip hg" data-geb="${c}">${esc(gebLabel(c))} <a href="#" data-geb-weg="${c}" aria-label="entfernen">✕</a></span>`;
+const gebietWahl = (codes) => `<div id="mkGeb" style="display:flex;gap:4px;flex-wrap:wrap;align-items:center">${(codes || []).map(gebChip).join('')}
+  <input list="mkGebListe" id="mkGebNeu" placeholder="ganz Österreich, Land oder Bezirk …" style="min-width:220px"><datalist id="mkGebListe">${gebOptionen().map(([, n]) => `<option value="${esc(n)}">`).join('')}</datalist></div>`;
 async function kontaktKarte(id) {
   const org = $('einheit').value, k = id ? mkDaten.find((x) => x.id === id) : { email: '', reichweite: null, laender: [], gebiete: [], aktiv: true };
   if (!k) return;
@@ -2559,13 +2580,17 @@ async function kontaktKarte(id) {
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:8px;margin-top:8px">
       ${feld('email', 'Mail *', 'redaktion@medium.at', 'email')}${feld('vorname', 'Vorname', 'leer bei Redaktions-Adressen')}${feld('nachname', 'Nachname', '')}
       <label class="klein">Anrede<input data-mk-f="anrede" list="mkAnreden" value="${esc(k.anrede || '')}" placeholder="Guten Tag / Sehr geehrte / Hallo" style="width:100%"></label>
-      ${feld('medium', 'Medium', 'z. B. Der Standard')}${feld('ressort', 'Ressort', 'z. B. Innenpolitik, Chronik, Wien')}${feld('telefon', 'Telefon', '+43 …')}
-      <label class="klein">Reichweite<select data-mk-f="reichweite" style="width:100%"><option value="">unbekannt</option>${Object.entries(REICH).map(([w, t]) => `<option value="${w}" ${k.reichweite === w ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+      ${feld('medium', 'Medium', 'z. B. Der Standard')}${feld('ressort', 'Ressort (Text aus der Quelle)', 'z. B. Innenpolitik, Chronik')}${feld('telefon', 'Telefon', '+43 …')}
     </div><datalist id="mkAnreden"><option value="Guten Tag"><option value="Sehr geehrte"><option value="Sehr geehrter Herr"><option value="Sehr geehrte Frau"><option value="Liebe"><option value="Lieber"><option value="Hallo"></datalist>
-    <div class="klein" style="margin-top:8px">Länder: ${Object.entries(LAND).map(([c, n]) => `<label style="margin-right:8px"><input type="checkbox" data-mk-land="${c}" ${(k.laender || []).includes(c) ? 'checked' : ''}> ${n}</label>`).join('')}</div>
-    <div class="klein" style="margin-top:6px">Bezirke (nur für Lokalmedien): ${gebietWahl(k.gebiete)}</div>
+    <fieldset style="border:1px solid var(--ln);border-radius:8px;padding:8px 10px;margin:10px 0 6px"><legend class="klein"><b>Einordnung für die Empfängerauswahl</b></legend>
+      <div class="klein"><b>Zuständig für</b> – wofür schreibt die Adresse? (mehrere möglich)</div>${gebietWahl(k.zustaendig)}
+      <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:8px">
+        <label class="klein">Ressort<br><select data-mk-f="ressort_kat">${Object.entries(RKAT).map(([w, t]) => `<option value="${w}" ${(k.ressort_kat || 'allgemein') === w ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+        <label class="klein">Art<br><select data-mk-f="art"><option value="redaktion" ${k.art !== 'person' ? 'selected' : ''}>Redaktion (Sammeladresse)</option><option value="person" ${k.art === 'person' ? 'selected' : ''}>Redakteur·in (Person)</option></select></label>
+      </div>
+      <p class="klein" style="margin:6px 0 0;color:var(--mt)">${k.marker_hand ? '✋ Von Hand eingeordnet – neue Recherchen und die Medien-Einstellung ändern das nicht mehr.' : 'Automatisch eingeordnet. Wenn ihr hier etwas ändert, bleibt es so.'}${k.quelle_url ? ` · Gefunden auf <a href="${esc(k.quelle_url)}" target="_blank" rel="noopener">${esc(k.quelle_url.replace(/^https?:\/\/(www\.)?/, '').slice(0, 50))}</a>` : ''}</p>
+    </fieldset>
     <div style="display:flex;gap:14px;flex-wrap:wrap;margin:6px 0" class="klein">
-      <label><input type="checkbox" data-mk-f="nimmt_lokales" ${k.nimmt_lokales ? 'checked' : ''}> überregional, nimmt aber auch Lokales</label>
       <label><input type="checkbox" data-mk-f="aktiv" ${k.aktiv !== false ? 'checked' : ''}> aktiv</label>
       <label><input type="checkbox" data-mk-f="privat" ${k.privat_org ? 'checked' : ''}> nur für uns (persönlicher Kontakt)</label>
     </div>
@@ -2591,8 +2616,8 @@ async function kontaktKarte(id) {
 }
 $('mkKarte').addEventListener('change', (e) => {
   if (e.target.id !== 'mkGebNeu') return;
-  const g = (mkGebiete || []).find((x) => `${x.name} (${LAND[x.land] || x.land})` === e.target.value); if (!g) return;
-  if (!document.querySelector(`[data-geb="${g.code}"]`)) e.target.insertAdjacentHTML('beforebegin', `<span class="chip hg" data-geb="${g.code}">${esc(g.name)} <a href="#" data-geb-weg="${g.code}">✕</a></span>`);
+  const c = gebAusText(e.target.value); if (!c) return;
+  if (!document.querySelector(`#mkGeb [data-geb="${c}"]`)) e.target.insertAdjacentHTML('beforebegin', gebChip(c));
   e.target.value = '';
 });
 $('mkKarte').addEventListener('click', async (e) => {
@@ -2605,9 +2630,12 @@ $('mkKarte').addEventListener('click', async (e) => {
     const vor = w('vorname').value.trim() || null, nach = w('nachname').value.trim() || null;
     const zeile = { email: w('email').value.trim().toLowerCase(), vorname: vor, nachname: nach, name: [vor, nach].filter(Boolean).join(' ') || (alt.name || 'Damen und Herren'),
       anrede: w('anrede').value.trim() || (vor || nach ? 'Guten Tag' : 'Sehr geehrte'), medium: w('medium').value.trim() || null,
-      ressort: w('ressort').value.trim() || null, telefon: w('telefon').value.trim() || null, reichweite: w('reichweite').value || null,
-      laender: [...document.querySelectorAll('[data-mk-land]:checked')].map((c) => c.dataset.mkLand), gebiete: [...document.querySelectorAll('[data-geb]')].map((c) => c.dataset.geb),
-      nimmt_lokales: w('nimmt_lokales').checked, aktiv: w('aktiv').checked, privat_org: w('privat').checked ? org : null, geaendert_am: new Date().toISOString() };
+      ressort: w('ressort').value.trim() || null, telefon: w('telefon').value.trim() || null,
+      aktiv: w('aktiv').checked, privat_org: w('privat').checked ? org : null, geaendert_am: new Date().toISOString() };
+    const marker = { zustaendig: [...document.querySelectorAll('#mkGeb [data-geb]')].map((c) => c.dataset.geb), ressort_kat: w('ressort_kat').value, art: w('art').value };
+    const gleich = (a, b) => JSON.stringify([...(a || [])].sort()) === JSON.stringify([...(b || [])].sort());
+    if (!id || !gleich(marker.zustaendig, alt.zustaendig) || marker.ressort_kat !== (alt.ressort_kat || 'allgemein') || marker.art !== (alt.art || 'redaktion')) Object.assign(zeile, marker, { marker_hand: true });
+    if (!marker.zustaendig.length) { st('<span class="fehler">Bitte angeben, wofür die Adresse zuständig ist (ganz Österreich, ein Land oder ein Bezirk).</span>'); return; }
     if (zeile.aktiv && alt.aussortiert) zeile.aussortiert = null;
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(zeile.email)) { st('<span class="fehler">Bitte eine gültige Mail-Adresse.</span>'); return; }
     const r = id ? await sb.from('medienkontakt').update(zeile).eq('id', id).select('id').single() : await sb.from('medienkontakt').insert({ ...zeile, angelegt_von_org: org }).select('id').single();
