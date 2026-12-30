@@ -77,12 +77,14 @@
   <header>
     <a href="./" id="logoStart" title="Zur Startseite" style="color:inherit;text-decoration:none"><b>KPÖ Presse-Radar</b></a>
     <select id="einheit" aria-label="Einheit"></select>
+    <select id="ansicht" aria-label="Ansicht als" title="Nur Super-Admin: die App so sehen, wie die Admins einer Einheit sie sehen" hidden></select>
     <span id="kontingent" class="klein"></span>
     <a href="#" id="antragHinweis" class="chip" style="background:#fff3cd;color:#7a5b00;text-decoration:none" hidden></a>
     <span style="flex:1"></span>
     <span id="wer" class="klein"></span>
     <button id="abmelden">Abmelden</button>
   </header>
+  <div id="ansichtBanner" class="warn" style="margin:0;border-radius:0" hidden></div>
   <main>
     <nav>
       <button data-tab="radar" class="aktiv">Radar</button>
@@ -277,12 +279,19 @@
         <div id="ebInhalt" class="klein"></div>
       </div>
       <div class="karte" id="karteAntraege" hidden>
-        <h3 style="margin-top:0">Zugangsanträge (nur Super-Admin)</h3>
+        <h3 style="margin-top:0">Zugangsanträge</h3>
+        <p class="klein" style="margin-top:0">Anträge für eure Einheit und die Einheiten darunter. Wer freigeschaltet wird, bekommt eine Mail.</p>
         <div id="antragListe" class="klein"></div>
       </div>
       <div class="karte" id="karteZugaenge" hidden>
-        <h3 style="margin-top:0">Nutzer·innen & Zugänge (nur Super-Admin)</h3>
-        <p class="klein" style="margin-top:0">Eine Person kann für mehrere Einheiten zuständig sein – hier Einheiten dazugeben, Rollen ändern oder Zugänge entfernen.</p>
+        <h3 style="margin-top:0">Nutzer·innen & Zugänge</h3>
+        <p class="klein" style="margin-top:0">Admins sehen hier die Leute ihrer Einheit und der Einheiten darunter. Eine Person kann für mehrere Einheiten zuständig sein – Einheiten dazugeben, Rollen ändern oder Zugänge entfernen. <b>Admin</b> = darf auch Leute verwalten, <b>Redaktion</b> = schreibt und verschickt, <b>nur Lesen</b> = sieht alles, ändert nichts.</p>
+        <form id="zgMailForm" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:6px 0">
+          <input id="zgMail" type="email" placeholder="Mail-Adresse der Person" required style="min-width:240px">
+          <select id="zgMailOrg"></select>
+          <select id="zgMailRolle"><option value="redaktion">Redaktion</option><option value="admin">Admin</option><option value="lesen">nur Lesen</option></select>
+          <button class="primar">Person dazugeben</button> <span id="zgMailStatus" class="klein"></span>
+        </form>
         <div id="zugangListe" class="klein"></div>
       </div>
       <div class="karte" id="karteSystemPf" hidden>
@@ -348,7 +357,17 @@ const sb = createClient('https://jxigkyyfuruwzljybvcy.supabase.co', 'sb_publisha
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
 const zeit = (t) => t ? new Date(t).toLocaleString('de-AT', { weekday:'short', day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit' }) : '';
-let einheiten = [], gebietName = {};
+let einheiten = [], gebietName = {}, adminOrgs = new Set();
+// Einheiten gruppiert: Bund, dann je Land das Land und seine Gruppen
+function einheitOptionen(liste, sel, praefix = '') {
+  const bund = liste.filter((o) => o.ebene === 'bund'), laender = liste.filter((o) => o.ebene === 'land');
+  const opt = (o, ein = '') => `<option value="${o.id}" ${o.id === sel ? 'selected' : ''}>${praefix}${ein}${esc(o.name)}</option>`;
+  let h = bund.map((o) => opt(o)).join('');
+  for (const l of laender) h += `<optgroup label="${esc(l.name.replace(/^KPÖ\s+/, '') || l.name)}">${opt(l)}${liste.filter((o) => o.eltern_id === l.id).map((k) => opt(k, '— ')).join('')}</optgroup>`;
+  const rest = liste.filter((o) => o.ebene !== 'bund' && o.ebene !== 'land' && !laender.some((l) => l.id === o.eltern_id));
+  if (rest.length) h += `<optgroup label="${bund.length || laender.length ? 'Weitere' : 'Einheiten'}">${rest.map((o) => opt(o)).join('')}</optgroup>`;
+  return h;
+}
 
 async function start() {
   const { data: { session } } = await sb.auth.getSession();
@@ -368,7 +387,26 @@ async function start() {
       : 'Für dieses Konto ist noch keine Einheit freigeschaltet.';
     return;
   }
-  $('einheit').innerHTML = einheiten.map((o) => `<option value="${o.id}">${o.ebene === 'organisation' ? '— ' : o.ebene === 'land' ? '· ' : ''}${esc(o.name)}</option>`).join('');
+  const [{ data: su }, { data: ao }] = await Promise.all([sb.rpc('ist_super_admin'), sb.rpc('admin_orgs')]);
+  adminOrgs = new Set((ao || []).map((x) => typeof x === 'string' ? x : Object.values(x)[0]));
+  // Super-Admin: „Ansicht als“ – zeigt die App so, wie die Admins einer Einheit sie sehen (nur Oberfläche, Rechte bleiben)
+  let ansicht = null; try { ansicht = sessionStorage.getItem('ansichtAls'); } catch {}
+  if (su) {
+    $('ansicht').hidden = false;
+    $('ansicht').innerHTML = '<option value="">Ansicht: alles (Super-Admin)</option>' + einheitOptionen(einheiten, ansicht, 'Ansicht als ');
+  }
+  if (su && ansicht && einheiten.some((o) => o.id === ansicht)) {
+    const unter = new Set([ansicht]); let mehr = true;
+    while (mehr) { mehr = false; for (const o of einheiten) if (o.eltern_id && unter.has(o.eltern_id) && !unter.has(o.id)) { unter.add(o.id); mehr = true; } }
+    const ziel = einheiten.find((o) => o.id === ansicht);
+    einheiten = einheiten.filter((o) => unter.has(o.id)); adminOrgs = unter;
+    const echt = sb.rpc.bind(sb);
+    sb.rpc = (fn, ...a) => fn === 'ist_super_admin' ? Promise.resolve({ data: false, error: null })
+      : fn === 'ist_bund_admin' ? Promise.resolve({ data: ziel.ebene === 'bund', error: null }) : echt(fn, ...a);
+    $('ansichtBanner').hidden = false;
+    $('ansichtBanner').innerHTML = `<b>Vorschau:</b> So sehen Admins von ${esc(ziel.name)} die App. Im Hintergrund hast du weiter alle Rechte – Änderungen wirken also echt. <button data-ansicht-zurueck>Zurück zur vollen Ansicht</button>`;
+  }
+  $('einheit').innerHTML = einheitOptionen(einheiten);
   const gemerkt = (() => { try { return localStorage.getItem('einheit'); } catch { return null; } })();
   if (gemerkt && einheiten.some((o) => o.id === gemerkt)) $('einheit').value = gemerkt;
   laden();
@@ -466,11 +504,16 @@ async function plan(org) {
   const von = new Date(heute.getTime() - 7 * 864e5).toISOString().slice(0, 10);
   const von21 = new Date(heute.getTime() - 21 * 864e5).toISOString().slice(0, 10);
   await sb.rpc('medienecho_suchen', { p_org: org });
-  const [p, t, me] = await Promise.all([
+  const [p, t, me, po] = await Promise.all([
     sb.from('plan_eintrag').select('id,datum,titel,art,status,automatisch,termin_id,aussendung_id,medienecho').eq('organisation_id', org).neq('status', 'verworfen').or(`datum.gte.${von},datum.is.null,and(status.eq.versendet,datum.gte.${von21})`).order('datum', { ascending: true, nullsFirst: true }).limit(200),
     sb.from('termin').select('id,beginn,ganztags,titel,ort,art,presserelevant,quelle,aussendung_id').eq('organisation_id', org).gte('beginn', von).order('beginn').limit(200),
-    sb.from('medienecho').select('id,plan_eintrag_id,url,medium,titel,datum,herkunft,status').eq('organisation_id', org).neq('status', 'abgelehnt').order('datum', { ascending: false })
+    sb.from('medienecho').select('id,plan_eintrag_id,url,medium,titel,datum,herkunft,status').eq('organisation_id', org).neq('status', 'abgelehnt').order('datum', { ascending: false }),
+    sb.rpc('plan_oben', { p_org: org })
   ]);
+  // Was die Ebenen darüber vorhaben (nur lesen)
+  const oben = po.data || [];
+  const obenBlock = oben.length ? `<details style="margin:0 0 10px;border:1px dashed var(--ln);border-radius:10px;padding:8px 12px;background:#fafafa"><summary style="cursor:pointer"><b>Von oben</b> <span class="klein">(${oben.length} · nur lesen · was ${[...new Set(oben.map((x) => x.einheit))].map(esc).join(' und ')} plant)</span></summary>
+    ${oben.map((x) => `<div style="padding:5px 0;border-top:1px solid var(--ln)"><b>${x.datum ? tagText(new Date(x.datum + 'T12:00:00')) : 'ohne Datum'}</b> · ${esc(x.titel)}<br><span class="klein">${esc(x.einheit)} · ${esc(ART[x.art] || x.art)} · ${esc(STATUS[x.status] || x.status)}</span></div>`).join('')}</details>` : '';
   planEcho = {}; planZeilen = Object.fromEntries((p.data || []).map((x) => [x.id, x])); planTermine = Object.fromEntries((t.data || []).map((x) => [x.id, x]));
   for (const m of me.data || []) (planEcho[m.plan_eintrag_id] ||= []).push(m);
   if (p.error || t.error) { $('planListe').innerHTML = `<div class="karte fehler">${esc((p.error || t.error).message)}</div>`; return; }
@@ -478,7 +521,7 @@ async function plan(org) {
     ...p.data.map((x) => ({ typ:'plan', tag: x.datum ? new Date(x.datum + 'T12:00:00') : null, x })),
     ...t.data.map((x) => ({ typ:'termin', tag: new Date(x.beginn), x }))
   ].sort((a, b) => (a.tag ? a.tag.getTime() : -1) - (b.tag ? b.tag.getTime() : -1));
-  if (!zeilen.length) { $('planListe').innerHTML = '<div class="leer">Noch nichts im Plan. Termine eintragen, hochladen oder einen Kalender verbinden.</div>'; return; }
+  if (!zeilen.length) { $('planListe').innerHTML = obenBlock + '<div class="leer">Noch nichts im Plan. Termine eintragen, hochladen oder einen Kalender verbinden.</div>'; return; }
   const zeile = ({ typ, tag, x }) => typ === 'termin' ? `
     <div class="karte zeile" style="border-left:4px solid var(--ln)">
       <span><b>${tagText(tag)}${x.ganztags ? '' : ' · ' + tag.toLocaleTimeString('de-AT', { hour:'2-digit', minute:'2-digit' })}</b> · ${esc(x.titel)}${x.ort ? ` <span class="klein">· ${esc(x.ort)}</span>` : ''}
@@ -501,7 +544,7 @@ async function plan(org) {
   const kopf = (txt, n, extra = '') => `<h3 style="margin:18px 0 8px;font-size:15px">${txt} <span class="klein">(${n})</span>${extra}</h3>`;
   const offenEcho = versendet.filter((z) => (planEcho[z.x.id] || []).some((m) => m.status === 'vorschlag')).length;
   const versendetBlock = versendet.length ? `<details id="planVersendet" ${planVersendetOffen || versendet.some((z) => z.x.id === offenesEcho) ? 'open' : ''} style="margin:0 0 10px;border:1px solid var(--ln);border-radius:10px;padding:8px 12px;background:#fff"><summary style="cursor:pointer"><b>Versendet</b> <span class="klein">(${versendet.length}, letzte 3 Wochen, neueste zuerst – Medienecho prüfen)</span>${offenEcho ? ` <span class="chip" style="background:#fff3cd;color:#7a5b00">${offenEcho} mit Medienecho-Vorschlägen</span>` : ''}</summary>${versendet.map(zeile).join('')}</details>` : '';
-  $('planListe').innerHTML = versendetBlock
+  $('planListe').innerHTML = obenBlock + versendetBlock
     + kopf('Heute & demnächst', kommend.length) + (kommend.length ? kommend.map(zeile).join('') : '<div class="leer">Nichts geplant. Oben einen Termin eintragen oder im Radar eine Aussendung schreiben.</div>')
     + (liegen.length ? kopf('Liegen geblieben', liegen.length, ' <span class="klein">– Datum vorbei, noch nicht versendet</span>') + liegen.map(zeile).join('') : '')
     + (ohne.length ? kopf('Ohne Datum', ohne.length) + ohne.map(zeile).join('') : '');
@@ -777,6 +820,8 @@ $('logoStart').addEventListener('click', (e) => {
   $('entwurf').hidden = true; $('vtDetail').hidden = true; if ($('eigenKarte')) $('eigenKarte').hidden = true;
   tabZeigen('radar'); window.scrollTo({ top: 0, behavior: 'smooth' }); radar($('einheit').value);
 });
+$('ansicht').addEventListener('change', () => { try { $('ansicht').value ? sessionStorage.setItem('ansichtAls', $('ansicht').value) : sessionStorage.removeItem('ansichtAls'); } catch {} location.reload(); });
+$('ansichtBanner').addEventListener('click', (e) => { if (e.target.closest('[data-ansicht-zurueck]')) { try { sessionStorage.removeItem('ansichtAls'); } catch {} location.reload(); } });
 $('einheit').addEventListener('change', () => {
   const offenerText = !$('entwurf').hidden && $('eText') && offen && $('eText').value !== (offen.v?.text || '');
   if (offenerText && !confirm('Im offenen Entwurf gibt es ungespeicherte Änderungen. Trotzdem die Ebene wechseln?')) {
@@ -1720,7 +1765,11 @@ async function vorlageLaden(org, behalten) {
   sigFormular(sigListe.find((x) => x.id === sigAktiv));
   $('mvStatus').innerHTML = data?.text ? '' : '<span class="fehler">Begleittext fehlt noch.</span>';
   if (istSuper) superKarte();
-  else ['karteSigVorlage', 'karteAntraege', 'karteZugaenge', 'karteSystemPf', 'antragHinweis'].forEach((id) => { $(id).hidden = true; });
+  else {
+    ['karteSigVorlage', 'karteSystemPf'].forEach((id) => { $(id).hidden = true; });
+    if (adminOrgs.size) { antraegeLaden(); zugaengeLaden(); }
+    else ['karteAntraege', 'karteZugaenge', 'antragHinweis'].forEach((id) => { $(id).hidden = true; });
+  }
   return data;
 }
 $('sigWahl').addEventListener('change', () => { sigAktiv = $('sigWahl').value; sigFormular(sigListe.find((x) => x.id === sigAktiv)); });
@@ -1733,12 +1782,13 @@ $('sigWeg').addEventListener('click', async () => {
   vorlageLaden($('einheit').value);
 });
 async function antraegeLaden() {
-  const { data } = await sb.from('zugang_antrag').select('*').order('erstellt_am', { ascending: false }).limit(50);
+  const { data: alle } = await sb.from('zugang_antrag').select('*').order('erstellt_am', { ascending: false }).limit(50);
+  const data = (alle || []).filter((a) => a.wunsch_org ? adminOrgs.has(a.wunsch_org) : istSuper);
   const offeneA = (data || []).filter((a) => a.status === 'offen');
   $('antragHinweis').hidden = !offeneA.length; $('antragHinweis').textContent = offeneA.length + (offeneA.length === 1 ? ' Zugangsantrag' : ' Zugangsanträge');
   $('karteAntraege').hidden = false;
   const ROL = { admin: 'Admin', redaktion: 'Redaktion', lesen: 'nur Lesen' };
-  const opts = (sel) => einheiten.map((o) => `<option value="${o.id}" ${o.id === sel ? 'selected' : ''}>${o.ebene === 'organisation' ? '— ' : o.ebene === 'land' ? '· ' : ''}${esc(o.name)}</option>`).join('');
+  const opts = (sel) => einheitOptionen(einheiten.filter((o) => adminOrgs.has(o.id)), sel);
   $('antragListe').innerHTML = !(data || []).length ? 'Keine Anträge.' : data.map((a) => `<div style="border-top:1px solid var(--ln);padding:8px 0">
       <b>${esc(a.name || '')}</b> · ${esc(a.email)} · <span class="klein">${zeit(a.erstellt_am)}</span><br>
       Wunsch: ${esc(a.wunsch_einheit || '–')}${a.funktion ? ' · ' + esc(a.funktion) : ''}${a.begruendung ? '<br><i>' + esc(a.begruendung) + '</i>' : ''}<br>
@@ -1771,8 +1821,9 @@ async function zugaengeLaden() {
   $('karteZugaenge').hidden = false;
   if (error) { $('zugangListe').textContent = error.message; return; }
   const leute = {};
-  for (const z of data || []) (leute[z.user_id] ||= { email: z.email, name: z.name, letzte: z.letzte_anmeldung, z: [] }).z.push(z);
-  const orgOpts = einheiten.map((o) => `<option value="${o.id}">${o.ebene === 'organisation' ? '— ' : o.ebene === 'land' ? '· ' : ''}${esc(o.name)}</option>`).join('');
+  for (const z of (data || []).filter((z) => z.organisation_id ? adminOrgs.has(z.organisation_id) : istSuper)) (leute[z.user_id] ||= { email: z.email, name: z.name, letzte: z.letzte_anmeldung, z: [] }).z.push(z);
+  const orgOpts = einheitOptionen(einheiten.filter((o) => adminOrgs.has(o.id)));
+  if (!$('zgMailOrg').options.length) $('zgMailOrg').innerHTML = einheitOptionen(einheiten.filter((o) => adminOrgs.has(o.id)), $('einheit').value);
   const rolOpts = (sel) => ROLLEN.map(([v, n]) => `<option value="${v}" ${v === sel ? 'selected' : ''}>${n}</option>`).join('');
   $('zugangListe').innerHTML = Object.entries(leute).map(([uid, p]) => `<div style="border-top:1px solid var(--ln);padding:8px 0">
       <b>${esc(p.name || p.email)}</b>${p.name ? ' · ' + esc(p.email) : ''} <span class="klein">· zuletzt angemeldet ${p.letzte ? zeit(p.letzte) : 'nie'}</span>
@@ -1780,6 +1831,16 @@ async function zugaengeLaden() {
       <select data-zg-org="${uid}">${orgOpts}</select> <select data-zg-neurolle="${uid}">${rolOpts('redaktion')}</select> <button data-zg-dazu="${uid}">+ Einheit dazugeben</button>
     </div>`).join('') || 'Keine Nutzer·innen.';
 }
+$('zgMailForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const mail = $('zgMail').value.trim(), org = $('zgMailOrg').value, rolle = $('zgMailRolle').value;
+  $('zgMailStatus').textContent = '…';
+  const { data, error } = await sb.rpc('zugang_per_mail', { p_email: mail, p_org: org, p_rolle: rolle });
+  if (error) { $('zgMailStatus').innerHTML = '<span class="fehler">' + esc(error.message) + '</span>'; return; }
+  if (data?.fehlt) { $('zgMailStatus').innerHTML = `Diese Adresse hat noch kein Konto. Schick der Person den Link <b>${esc(location.origin)}</b> – dort „Zugang beantragen“. Der Antrag taucht dann oben bei den Zugangsanträgen auf.`; return; }
+  $('zgMailStatus').textContent = `✓ ${mail} hat jetzt Zugang zu ${einheiten.find((o) => o.id === org)?.name || ''}. Bitte der Person selbst Bescheid geben.`;
+  $('zgMail').value = ''; zugaengeLaden(); antraegeLaden();
+});
 $('zugangListe').addEventListener('click', async (e) => {
   const d = e.target.dataset;
   if (d.zgDazu) {
