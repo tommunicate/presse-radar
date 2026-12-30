@@ -52,13 +52,10 @@
   <button id="knopf">Kommentieren</button>
   <div id="gross" role="dialog" aria-label="Foto groß"><img alt=""><div></div></div>
   <div id="frage" class="karte" hidden>
-    <b>Passt die Aussendung so?</b>
-    <p class="klein">Einzelne Stellen kommentierst du direkt im Text. Hier ist Platz für eine allgemeine Anmerkung.</p>
+    <b>Fertig gelesen?</b>
+    <p class="klein">Alle Kommentare im Text werden mitgeschickt. Hier ist noch Platz für eine allgemeine Anmerkung. Ohne Kommentar und Anmerkung heißt das: passt so.</p>
     <textarea id="kommentar" placeholder="Allgemeine Anmerkung (optional)"></textarea>
-    <p style="display:flex;gap:8px;flex-wrap:wrap;margin:12px 0 0">
-      <button class="ja" id="passt">Passt so</button>
-      <button id="aenderung">Änderung nötig</button>
-    </p>
+    <p style="margin:12px 0 0"><button class="ja" id="senden">Rückmeldung abschicken</button></p>
     <p id="status" class="klein"></p>
   </div>
 </main>
@@ -187,13 +184,15 @@ $('knopf').addEventListener('click', () => {
   $('kommentarBox').scrollIntoView({ behavior: 'smooth', block: 'center' });
 });
 $('kAbbrechen').addEventListener('click', () => { $('kommentarBox').hidden = true; });
-$('kSpeichern').addEventListener('click', async () => {
+// offenen Kommentar speichern; still = beim Abschicken ohne Rückfrage (leerer Kasten wird einfach geschlossen)
+async function kommentarSpeichern(still) {
   const vorschlag = fotoModus ? '' : $('kVorschlag').value.trim(), geaendert = vorschlag && vorschlag !== stelle;
-  if (!$('kText').value.trim() && !geaendert) { alert(fotoModus ? 'Bitte einen Kommentar zum Foto eingeben.' : 'Bitte die Stelle umschreiben oder einen Kommentar eingeben.'); return; }
+  if (!$('kText').value.trim() && !geaendert) { if (still) { $('kommentarBox').hidden = true; return true; } alert(fotoModus ? 'Bitte einen Kommentar zum Foto eingeben.' : 'Bitte die Stelle umschreiben oder einen Kommentar eingeben.'); return false; }
   const { error } = await sb.rpc('freigabe_kommentieren', { p_token: token, p_stelle: stelle, p_kommentar: $('kText').value, p_von: $('name').value, p_vorschlag: geaendert ? vorschlag : null });
-  if (error) { alert(error.message); return; }
-  $('kommentarBox').hidden = true; window.getSelection().removeAllRanges(); kommentareLaden();
-});
+  if (error) { alert(error.message); return false; }
+  $('kommentarBox').hidden = true; window.getSelection().removeAllRanges(); await kommentareLaden(); return true;
+}
+$('kSpeichern').addEventListener('click', () => kommentarSpeichern(false));
 document.addEventListener('click', (e) => { const z = e.target.closest && e.target.closest('[data-k]'); if (z) document.getElementById('k-' + z.dataset.k)?.scrollIntoView({ behavior: 'smooth', block: 'center' }); });
 
 async function laden() {
@@ -206,17 +205,20 @@ async function laden() {
   daten = data; $('frage').hidden = false; $('hilfe').hidden = false; markieren();
   kommentareLaden();
   if (data.entscheidung) {
-    $('status').innerHTML = `<span class="antwort">Deine Antwort: ${data.entscheidung === 'passt' ? 'Passt so' : 'Änderung nötig'}${data.kommentar ? ' – „' + esc(data.kommentar) + '“' : ''}. Du kannst sie jederzeit ändern.</span>`;
+    $('status').innerHTML = `<span class="antwort">Schon abgeschickt: ${data.entscheidung === 'passt' ? 'passt so' : 'mit Änderungswünschen'}${data.kommentar ? ' – „' + esc(data.kommentar) + '“' : ''}. Du kannst weiter kommentieren und nochmal abschicken.</span>`;
     $('kommentar').value = data.kommentar || '';
   }
 }
-async function antworten(entscheidung) {
+// Ein Knopf: offener Kommentar wird mitgespeichert; gibt es Kommentare oder eine Anmerkung, heißt das „Änderung nötig“, sonst „passt so“
+$('senden').addEventListener('click', async () => {
   $('status').textContent = 'Wird gespeichert …';
-  const { error } = await sb.rpc('freigabe_antworten', { p_token: token, p_entscheidung: entscheidung, p_kommentar: $('kommentar').value });
-  $('status').innerHTML = error ? `<span class="fehler">${esc(error.message)}</span>` : `<span class="antwort">Danke! Deine Antwort ist angekommen.</span>`;
-}
-$('passt').addEventListener('click', () => antworten('passt'));
-$('aenderung').addEventListener('click', () => antworten('aenderung'));
+  if (!$('kommentarBox').hidden && !(await kommentarSpeichern(true))) { $('status').textContent = ''; return; }
+  const offen = liste.filter((k) => !k.erledigt).length, anm = $('kommentar').value.trim();
+  const entscheidung = offen || anm ? 'aenderung' : 'passt';
+  const { error } = await sb.rpc('freigabe_antworten', { p_token: token, p_entscheidung: entscheidung, p_kommentar: anm });
+  $('status').innerHTML = error ? `<span class="fehler">${esc(error.message)}</span>`
+    : `<span class="antwort">Danke! ${entscheidung === 'passt' ? 'Angekommen: passt so.' : `Deine Rückmeldung ist angekommen${offen ? ` (${offen} ${offen === 1 ? 'Kommentar' : 'Kommentare'}${anm ? ' und eine Anmerkung' : ''})` : ''}.`} Du kannst weiter kommentieren und nochmal abschicken.</span>`;
+});
 laden();
 </script>
 </body>

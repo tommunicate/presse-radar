@@ -128,7 +128,8 @@
   body.nur-lesen button.primar:not(.verwalten), body.nur-lesen [data-schreiben], body.nur-lesen [data-eigen], body.nur-lesen [data-verwerfen],
   body.nur-lesen [data-versendet], body.nur-lesen [data-website], body.nur-lesen #btnUpload, body.nur-lesen #mkNeu, body.nur-lesen #mkImportBtn,
   body.nur-lesen #tab-plan form, body.nur-lesen [data-tab="verteiler"], body.nur-lesen.kein-verwalten [data-tab="einstellungen"],
-  body.nur-lesen [data-mk-ki], body.nur-lesen [data-vt-weg] { display:none !important; }
+  body.nur-lesen [data-mk-ki] { display:none !important; }
+  body.ohne-kontakte [data-tab="kontakte"] { display:none !important; }
 </style>
 </head>
 <body>
@@ -180,7 +181,6 @@
         <div id="wer" class="klein"></div>
         <div id="kontingent" class="klein"></div>
         <button data-tab="einstellungen">Einstellungen</button>
-        <button data-tab="verteiler">Alte Verteiler</button>
         <div id="superBox" hidden>
           <div class="ueber">Super-Admin</div>
           <select id="ansicht" aria-label="Ansicht als" title="Die App so sehen, wie eine Einheit sie sieht" hidden></select>
@@ -306,27 +306,6 @@
       <div id="mkKarte" class="karte" hidden></div>
       <div id="mkStatus" class="klein" role="status"></div>
       <div id="mkListe"></div>
-    </section>
-    <section id="tab-verteiler" hidden>
-      <div class="karte">
-        <h3 style="margin-top:0">Verteiler</h3>
-        <p class="klein" style="margin-top:0">Kontakte von Hand eintragen (bei einem Verteiler auf „Kontakte“) oder per CSV/Excel hochladen (Spalten wie gewohnt: Mail, Telefonnummer, Anrede, Name, Text, Grußformel, Signatur, Medium). Anrede, Text, Grußformel und Signatur kommen in jede Mail an diesen Kontakt.</p>
-        <div id="vtListe"></div>
-        <div class="zeile" style="justify-content:flex-start;margin-top:12px;gap:8px;flex-wrap:wrap">
-          <input id="vtDatei" type="file" accept=".csv,.xlsx,.xls">
-          <select id="vtZiel"></select>
-          <input id="vtNeuName" placeholder="Name des neuen Verteilers" hidden>
-          <select id="vtGebietNeu" hidden></select>
-          <button class="primar" id="vtImport">Hochladen</button>
-        </div>
-        <div class="zeile" style="justify-content:flex-start;margin-top:8px;gap:8px;flex-wrap:wrap">
-          <input id="vtLeerName" placeholder="Name, z. B. Presse Bund">
-          <select id="vtLeerGebiet" hidden></select>
-          <button id="vtLeer">+ Verteiler anlegen und Kontakte von Hand eintragen</button>
-        </div>
-        <div id="vtStatus" class="klein" role="status"></div>
-      </div>
-      <div id="vtDetail" class="karte" hidden></div>
     </section>
     <section id="tab-einstellungen" hidden>
       <h1 class="seitentitel">Einstellungen</h1>
@@ -534,6 +513,8 @@ async function start() {
     $('ansichtBanner').hidden = false;
     $('ansichtBanner').innerHTML = `<b>Vorschau:</b> So sieht ${{ admin: 'ein Admin', redaktion: 'die Redaktion', lesen: 'jemand mit „nur Lesen“' }[ansichtRolle] || 'ein Admin'} von ${esc(ziel.name)} die App. Im Hintergrund hast du weiter alle Rechte – Änderungen wirken also echt. <button data-ansicht-zurueck>Zurück zur vollen Ansicht</button>`;
   }
+  // Datenschutz: Kontaktdaten (Namen, Mail-Adressen, Telefon) sehen nur Admins
+  document.body.classList.toggle('ohne-kontakte', !adminOrgs.size);
   $('einheit').innerHTML = einheitOptionen(einheiten);
   const gemerkt = (() => { try { return localStorage.getItem('einheit'); } catch { return null; } })();
   if (gemerkt && einheiten.some((o) => o.id === gemerkt)) $('einheit').value = gemerkt;
@@ -1016,7 +997,7 @@ $('neuPwForm').addEventListener('submit', async (e) => {
 // Ebene wechseln: Seite sauber neu laden (alle Listen, Einstellungen und offenen Formulare gehören dann zur neuen Einheit), aktiven Tab behalten
 $('logoStart').addEventListener('click', (e) => {
   e.preventDefault();
-  $('entwurf').hidden = true; $('vtDetail').hidden = true; if ($('eigenKarte')) $('eigenKarte').hidden = true;
+  $('entwurf').hidden = true; if ($('eigenKarte')) $('eigenKarte').hidden = true;
   tabZeigen('heute'); window.scrollTo({ top: 0, behavior: 'smooth' }); tabLaden('heute', true);
 });
 $('ansichtRolle').addEventListener('change', () => { try { sessionStorage.setItem('ansichtRolle', $('ansichtRolle').value); } catch {} location.reload(); });
@@ -1038,9 +1019,9 @@ document.addEventListener('click', (e) => {
   $('menu').open = false; tabZeigen(b.dataset.tab);
 });
 // Jeder Bereich lädt erst, wenn er geöffnet wird (und nur einmal pro Einheit)
-const TABS = ['heute', 'radar', 'plan', 'entwuerfe', 'kontakte', 'leute', 'verteiler', 'einstellungen'];
+const TABS = ['heute', 'radar', 'plan', 'entwuerfe', 'kontakte', 'leute', 'einstellungen'];
 let geladenFuer = {};
-const LADER = { heute: (o) => heute(o), radar: (o) => radar(o), plan: (o) => plan(o), entwuerfe: (o) => entwuerfe(o), verteiler: (o) => verteilerLaden(o),
+const LADER = { heute: (o) => heute(o), radar: (o) => radar(o), plan: (o) => plan(o), entwuerfe: (o) => entwuerfe(o),
   einstellungen: (o) => einstellungen(o), leute: () => { antraegeLaden(); zugaengeLaden(); }, kontakte: () => kontakteLaden() };
 function tabLaden(tab, neu) {
   const org = $('einheit').value; if (!org) return;
@@ -1262,7 +1243,6 @@ function zeichneEntwurf() {
     ${offen.versaende.map((s) => `<div class="klein" style="margin:2px 0">${s.status === 'versendet' ? '✓' : s.status === 'laeuft' ? '…' : '⚠'} ${zeit(s.zeit)} an ${s.einzeln ? 'einzelne Adresse(n)' : s.verteiler ? '„' + esc(s.verteiler.name) + '“' : 'Auswahl aus dem Pool'}: ${s.gesendet} von ${s.anzahl} verschickt${s.fehler ? `, <span class="fehler">${s.fehler} fehlgeschlagen</span>` : ''}${s.status === 'laeuft' ? ` <button data-versand-weiter="${s.id}">Fortsetzen</button>` : ''}</div>`).join('')}
     ${!offen.postfach ? '<p class="klein">Zuerst unter Einstellungen → Versand das Postfach der Einheit eintragen.</p>'
       : `<div id="ePool" class="klein" style="margin:6px 0">KI sucht die passenden Redaktionen aus dem Pool …</div>
-      ${offen.verteiler.length ? `<details style="margin:4px 0"><summary class="klein" style="color:var(--mt)">Alte Verteiler (laufen aus – nur noch übergangsweise)</summary><div style="display:flex;gap:10px;flex-wrap:wrap;margin:6px 0">${offen.verteiler.map((x) => `<label class="klein" style="border:1px solid var(--ln);border-radius:8px;padding:6px 10px"><input type="checkbox" data-vt-wahl="${x.id}"> ${esc(x.name)} (${x.anzahl})</label>`).join('')}</div></details>` : ''}
       ${offen.signaturen.length > 1 ? `<p class="klein" style="margin:4px 0">Signatur: <select id="eSignatur">${offen.signaturen.map((s) => `<option value="${s.id}" ${s.standard ? 'selected' : ''}>${esc(s.bezeichnung)}</option>`).join('')}</select></p>` : ''}
       <p style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0"><button id="eTestmail">Testmail an ${esc(offen.postfach.email)}</button> <button class="primar" id="eSenden" ${sendeSperre ? `disabled title="${sendeSperre}"` : ''}>Jetzt versenden</button><span id="eSendeSperre" hidden>${sendeSperre ? 1 : ''}</span>${sendeSperre ? ` <span class="klein fehler" style="align-self:center">${sendeSperre}</span>` : ''} <span id="eVersandStatus" class="klein" style="align-self:center"></span></p>
       ${offen.vorlageText ? '' : '<p class="klein fehler" style="margin:0 0 4px">Es fehlt noch der Begleittext für die Mail. Bitte unter Einstellungen → Mailvorlage eintragen.</p>'}
@@ -1412,7 +1392,7 @@ $('entwurf').addEventListener('click', async (e) => {
   }
   if (t.id === 'eTestmail') {
     t.disabled = true; $('eVersandStatus').textContent = 'Schickt die Testmail …';
-    const wahlT = [...document.querySelectorAll('[data-vt-wahl]:checked')].map((c) => c.dataset.vtWahl);
+    const wahlT = [];
     try { const r = await versandAufruf({ aktion: 'test', variante_id: offen.v.id, verteiler_ids: wahlT, signatur_id: $('eSignatur')?.value || null }); $('eVersandStatus').innerHTML = 'Testmail von ' + esc(r.von) + ' an ' + esc(r.an) + ' verschickt' + (r.fotos ? ' (mit ' + r.fotos + ' Foto-Anhang)' : '') + '. Bitte im Postfach ansehen.' + (r.ohne_text ? ' <span class="fehler">Ohne Begleittext – bitte unter Einstellungen → Mailvorlage eintragen.</span>' : ''); }
     catch (x) { $('eVersandStatus').innerHTML = '<span class="fehler">' + esc(x.message) + '</span>'; }
     t.disabled = false; return;
@@ -1420,7 +1400,7 @@ $('entwurf').addEventListener('click', async (e) => {
   if (t.id === 'eSenden' || t.dataset.versandWeiter) {
     let ids;
     if (t.id === 'eSenden') {
-      const wahl = [...document.querySelectorAll('[data-vt-wahl]:checked')].map((c) => c.dataset.vtWahl);
+      const wahl = [];
       const pool = poolAuswahl();
       if (!wahl.length && pool.length) {
         const ueber = pool.filter((id) => poolUeberGrenze(poolDaten?.kandidaten.find((k) => k.kontakt_id === id))).length;
@@ -1639,152 +1619,6 @@ $('quellenPruefen').addEventListener('click', async () => {
   quellen($('einheit').value);
 });
 
-// ---------- Verteiler
-let vtDaten = [];
-async function verteilerLaden(org) {
-  const { data, error } = await sb.from('verteiler').select('id,name,gebiet_code,kontakt(count)').eq('organisation_id', org).order('name');
-  if (error) { $('vtListe').innerHTML = '<div class="fehler klein">' + esc(error.message) + '</div>'; return; }
-  vtDaten = (data || []).map((v) => ({ ...v, anzahl: v.kontakt?.[0]?.count || 0 }));
-  $('vtListe').innerHTML = vtDaten.length ? vtDaten.map((v) => `<div class="zeile" style="border-top:1px solid var(--ln);padding:8px 0">
-      <span><b>${esc(v.name)}</b> <span class="klein">· ${v.anzahl} Kontakte${v.gebiet_code ? ' · für ' + esc(gebietName[v.gebiet_code] || v.gebiet_code) : ''}</span></span>
-      <span style="display:flex;gap:6px"><button data-vt-oeffnen="${v.id}">Kontakte</button><button data-vt-export="${v.id}">CSV</button><button data-vt-weg="${v.id}">Löschen</button></span></div>`).join('')
-    : '<div class="leer">Noch kein Verteiler. Unten einen anlegen und Kontakte von Hand eintragen – oder eine CSV-/Excel-Datei hochladen.</div>';
-  $('vtZiel').innerHTML = vtDaten.map((v) => `<option value="${v.id}">in „${esc(v.name)}“</option>`).join('') + '<option value="neu">als neuen Verteiler</option>';
-  if (!vtDaten.length) $('vtZiel').value = 'neu';
-  $('vtNeuName').hidden = $('vtZiel').value !== 'neu';
-  const ogN = (await sb.from('organisation_gebiet').select('gebiet_code').eq('organisation_id', org)).data || [];
-  $('vtGebietNeu').innerHTML = ogN.map((g) => `<option value="${g.gebiet_code}">für ${esc(gebietName[g.gebiet_code] || g.gebiet_code)}</option>`).join('');
-  $('vtGebietNeu').hidden = ogN.length < 2 || $('vtZiel').value !== 'neu';
-  $('vtLeerGebiet').innerHTML = $('vtGebietNeu').innerHTML; $('vtLeerGebiet').hidden = ogN.length < 2;
-}
-$('vtLeer').addEventListener('click', async () => {
-  const org = $('einheit').value, name = $('vtLeerName').value.trim();
-  if (!name) { $('vtStatus').textContent = 'Bitte einen Namen für den Verteiler eintragen.'; $('vtLeerName').focus(); return; }
-  const { data, error } = await sb.from('verteiler').insert({ organisation_id: org, name, gebiet_code: $('vtLeerGebiet').hidden ? null : $('vtLeerGebiet').value || null }).select('id').single();
-  if (error) { $('vtStatus').textContent = 'Fehler: ' + error.message; return; }
-  $('vtLeerName').value = ''; $('vtStatus').textContent = `Verteiler „${name}“ angelegt. Jetzt unten Kontakte eintragen.`;
-  await verteilerLaden(org); await verteilerZeigen(data.id);
-  $('vtDetail').querySelector('[name=email]')?.focus();
-});
-$('vtZiel').addEventListener('change', () => { $('vtNeuName').hidden = $('vtZiel').value !== 'neu'; $('vtGebietNeu').hidden = $('vtZiel').value !== 'neu' || !$('vtGebietNeu').options.length; });
-const VT_SPALTEN = { email: ['mail', 'e-mail', 'email', 'e-mail-adresse', 'mailadresse'], telefon: ['telefonnummer', 'telefon', 'tel', 'handy'], anrede: ['anrede'], name: ['name', 'vollständiger name'],
-  text: ['text'], grussformel: ['grußformel', 'grussformel'], signatur: ['signatur'], medium: ['medium', 'redaktion', 'medien'] };
-$('vtImport').addEventListener('click', async () => {
-  const org = $('einheit').value, datei = $('vtDatei').files[0];
-  if (!datei) { $('vtStatus').textContent = 'Bitte zuerst eine Datei auswählen.'; return; }
-  $('vtStatus').textContent = 'Liest die Datei …';
-  try {
-    const XLSX = await import('https://cdn.jsdelivr.net/npm/xlsx@0.18.5/+esm');
-    let wb;
-    if (/\.csv$/i.test(datei.name)) {
-      const text = await datei.text(), erste = text.split(/\r?\n/)[0];
-      wb = XLSX.read(text, { type: 'string', raw: true, FS: (erste.split(';').length > erste.split(',').length) ? ';' : ',' });
-    } else wb = XLSX.read(await datei.arrayBuffer());
-    const matrix = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: '' });
-    const ki = matrix.findIndex((z) => z.some((c) => VT_SPALTEN.email.includes(String(c).trim().toLowerCase())));
-    if (ki < 0) throw new Error('Keine Spalte „Mail“ oder „E-Mail“ gefunden.');
-    const kopf = matrix[ki].map((c) => String(c).trim().toLowerCase());
-    const idx = Object.fromEntries(Object.entries(VT_SPALTEN).map(([f, namen]) => [f, kopf.findIndex((c) => namen.includes(c))]));
-    const kontakte = matrix.slice(ki + 1).map((z) => Object.fromEntries(Object.entries(idx).map(([f, i]) => [f, i >= 0 ? String(z[i] ?? '').trim() : '']))).filter((k) => k.email);
-    if (!kontakte.length) throw new Error('Keine Kontakte in der Datei gefunden.');
-    let ziel = $('vtZiel').value;
-    if (ziel === 'neu') {
-      const name = $('vtNeuName').value.trim() || datei.name.replace(/\.[^.]+$/, '');
-      const { data, error } = await sb.from('verteiler').insert({ organisation_id: org, name, gebiet_code: $('vtGebietNeu').options.length ? $('vtGebietNeu').value : null }).select('id').single();
-      if (error) throw new Error(error.message); ziel = data.id;
-    }
-    let neu = 0, akt = 0, ung = 0;
-    for (let i = 0; i < kontakte.length; i += 500) {
-      const { data, error } = await sb.rpc('kontakte_import', { p_verteiler: ziel, p_kontakte: kontakte.slice(i, i + 500) });
-      if (error) throw new Error(error.message);
-      neu += data.neu; akt += data.aktualisiert; ung += data.ungueltig;
-    }
-    let vlHinweis = '';
-    const haeufig = (f) => { const z = {}; kontakte.forEach((k) => { if (k[f]) z[k[f]] = (z[k[f]] || 0) + 1; }); return Object.entries(z).sort((a, b) => b[1] - a[1])[0]?.[0] || null; };
-    const zielGebiet = vtDaten.find((x) => x.id === ziel)?.gebiet_code || $('vtGebietNeu')?.value || '';
-    const { data: vl } = await sb.from('mailvorlage').select('*').eq('organisation_id', org).eq('gebiet', zielGebiet).maybeSingle();
-    if (!vl?.text) {
-      const txt = haeufig('text');
-      if (txt) {
-        await sb.from('mailvorlage').upsert({ organisation_id: org, gebiet: zielGebiet, text: txt, anrede: vl?.anrede || null, grussformel: vl?.grussformel || haeufig('grussformel'), signatur_html: vl?.signatur_html || null, signatur: vl?.signatur || haeufig('signatur'), geaendert_am: new Date().toISOString() }, { onConflict: 'organisation_id,gebiet' });
-        vlHinweis = ' Begleittext aus der Datei als Mailvorlage übernommen (Einstellungen → Mailvorlage).';
-      } else vlHinweis = ' Achtung: In der Datei steht kein Begleittext (Spalte „Text“). Bitte unter Einstellungen → Mailvorlage eintragen.';
-    }
-    $('vtStatus').textContent = `Fertig: ${neu} neu, ${akt} aktualisiert${ung ? `, ${ung} ohne gültige Mail-Adresse übersprungen` : ''}.` + vlHinweis;
-    $('vtDatei').value = ''; $('vtNeuName').value = ''; verteilerLaden(org);
-  } catch (x) { $('vtStatus').textContent = 'Fehler: ' + x.message; }
-});
-async function verteilerZeigen(id) {
-  const v = vtDaten.find((x) => x.id === id); if (!v) return;
-  const { data } = await sb.from('kontakt').select('id,email,anrede,name,medium,telefon,aktiv').eq('verteiler_id', id).order('medium').order('name').limit(2000);
-  const og = (await sb.from('organisation_gebiet').select('gebiet_code').eq('organisation_id', $('einheit').value)).data || [];
-  $('vtDetail').hidden = false;
-  $('vtDetail').innerHTML = `<div class="zeile"><h3 style="margin:0">${esc(v.name)}</h3><button data-vt-zu>Schließen</button></div>
-    ${og.length > 1 ? `<p class="klein">Gehört zu: <select data-vt-gebiet="${id}"><option value="">allen Fassungen</option>${og.map((g) => `<option value="${g.gebiet_code}" ${v.gebiet_code === g.gebiet_code ? 'selected' : ''}>${esc(gebietName[g.gebiet_code] || g.gebiet_code)}</option>`).join('')}</select> <span class="klein">(wird beim Versand dieser Fassung vorausgewählt)</span></p>` : ''}
-    <form data-vt-neu="${id}" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:8px 0">
-      <input type="hidden" name="id">
-      <input name="email" type="email" placeholder="E-Mail" required style="min-width:220px">
-      <input name="anrede" placeholder="Anrede (z. B. Sehr geehrte Frau)" list="anredeListe">
-      <datalist id="anredeListe"><option value="Sehr geehrte"><option value="Sehr geehrte Frau"><option value="Sehr geehrter Herr"><option value="Liebe"><option value="Lieber"></datalist>
-      <input name="name" placeholder="Name (z. B. Müller / Damen und Herren)">
-      <input name="telefon" placeholder="Telefonnummer">
-      <input name="medium" placeholder="Medium">
-      <button type="submit" class="primar">Kontakt hinzufügen</button> <button type="button" data-kt-abbrechen hidden>Abbrechen</button>
-    </form>
-    <p class="klein" style="margin:0 0 6px">${(data || []).length} Kontakte. Anrede + Name ergeben die Anrede-Zeile der Mail, z. B. „Sehr geehrte“ + „Damen und Herren“.</p>
-    <div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:14px">
-      <tr style="text-align:left" class="klein"><th style="padding:4px">E-Mail</th><th>Anrede</th><th>Name</th><th>Telefon</th><th>Medium</th><th></th></tr>
-      ${(data || []).map((k) => `<tr style="border-top:1px solid var(--ln);${k.aktiv ? '' : 'opacity:.5'}"><td style="padding:5px 4px">${esc(k.email)}</td><td>${esc(k.anrede || '')}</td><td>${esc(k.name || '')}</td><td style="white-space:nowrap">${k.telefon ? `<a href="tel:${esc(k.telefon.replace(/[^\d+]/g, ''))}">${esc(k.telefon)}</a>` : ''}</td><td>${esc(k.medium || '')}</td><td style="text-align:right;white-space:nowrap"><a href="#" class="klein" data-kt-bearbeiten="${k.id}">bearbeiten</a> · <a href="#" class="klein" data-kt-weg="${k.id}">entfernen</a></td></tr>`).join('')}</table></div>`;
-  $('vtDetail').__kontakte = data || [];
-  $('vtDetail').scrollIntoView({ behavior: 'smooth' });
-}
-$('tab-verteiler').addEventListener('click', async (e) => {
-  const d = e.target.dataset, org = $('einheit').value;
-  if (d.vtOeffnen) verteilerZeigen(d.vtOeffnen);
-  else if (d.vtZu !== undefined) $('vtDetail').hidden = true;
-  else if (d.vtWeg) {
-    const v = vtDaten.find((x) => x.id === d.vtWeg);
-    if (!confirm(`Verteiler „${v?.name}“ mit allen ${v?.anzahl} Kontakten löschen? Das lässt sich nicht rückgängig machen.`)) return;
-    const { error } = await sb.from('verteiler').delete().eq('id', d.vtWeg);
-    $('vtStatus').textContent = error ? 'Fehler: ' + (error.message.includes('foreign') ? 'An diesen Verteiler wurde schon verschickt, er bleibt fürs Protokoll erhalten.' : error.message) : 'Gelöscht.';
-    $('vtDetail').hidden = true; verteilerLaden(org);
-  } else if (d.vtExport) {
-    const v = vtDaten.find((x) => x.id === d.vtExport);
-    const { data } = await sb.from('kontakt').select('email,telefon,anrede,name,text,grussformel,signatur,medium').eq('verteiler_id', d.vtExport).eq('aktiv', true);
-    const zelle = (s) => '"' + String(s ?? '').replace(/"/g, '""') + '"';
-    const csv = ['Mail;Telefonnummer;Anrede;Name;Text;Grußformel;Signatur;Medium', ...(data || []).map((k) => [k.email, k.telefon, k.anrede, k.name, k.text, k.grussformel, k.signatur, k.medium].map(zelle).join(';'))].join('\r\n');
-    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' }));
-    a.download = (v?.name || 'verteiler').replace(/[^\wäöüÄÖÜß -]/g, '') + '.csv'; a.click();
-  } else if (d.ktBearbeiten) {
-    e.preventDefault();
-    const k = $('vtDetail').__kontakte.find((x) => x.id === d.ktBearbeiten), f = $('vtDetail').querySelector('[data-vt-neu]');
-    ['id', 'email', 'anrede', 'name', 'telefon', 'medium'].forEach((n) => { f.elements[n].value = k[n] || ''; });
-    f.querySelector('[type=submit]').textContent = 'Änderung speichern'; f.querySelector('[data-kt-abbrechen]').hidden = false;
-    f.scrollIntoView({ behavior: 'smooth', block: 'center' }); f.elements.email.focus();
-  } else if (d.ktAbbrechen !== undefined) {
-    const vid = $('vtDetail').querySelector('[data-vt-neu]').dataset.vtNeu; verteilerZeigen(vid);
-  } else if (d.ktWeg) {
-    e.preventDefault();
-    if (!confirm('Kontakt entfernen?')) return;
-    await sb.from('kontakt').delete().eq('id', d.ktWeg);
-    const vid = $('vtDetail').querySelector('[data-vt-neu]')?.dataset.vtNeu; await verteilerLaden(org); if (vid) verteilerZeigen(vid);
-  }
-});
-$('tab-verteiler').addEventListener('change', async (e) => {
-  if (!e.target.dataset.vtGebiet) return;
-  await sb.from('verteiler').update({ gebiet_code: e.target.value || null }).eq('id', e.target.dataset.vtGebiet);
-  verteilerLaden($('einheit').value);
-});
-$('tab-verteiler').addEventListener('submit', async (e) => {
-  const vid = e.target.dataset.vtNeu; if (!vid) return;
-  e.preventDefault();
-  const f = Object.fromEntries(new FormData(e.target)), n = (s) => String(s || '').trim() || null;
-  const werte = { email: String(f.email).trim().toLowerCase(), anrede: n(f.anrede), name: n(f.name), telefon: n(f.telefon), medium: n(f.medium) };
-  const { error } = f.id ? await sb.from('kontakt').update(werte).eq('id', f.id) : await sb.rpc('kontakte_import', { p_verteiler: vid, p_kontakte: [werte] });
-  $('vtStatus').textContent = error ? 'Fehler: ' + (error.message.includes('unique') ? 'Diese Mail-Adresse ist schon im Verteiler.' : error.message) : (f.id ? 'Kontakt geändert.' : 'Kontakt hinzugefügt.');
-  await verteilerLaden($('einheit').value); verteilerZeigen(vid);
-});
-
 // ---------- Postfach
 const pfGebiet = () => ($('pfGebietZeile').hidden ? '' : $('pfGebiet').value);
 async function postfachLaden(org) {
@@ -1815,7 +1649,7 @@ function poolZeichnen() {
     const x = k.get(id); if (!x || !x.ok || gezeigt.has(id)) return ''; gezeigt.add(id);
     const ueber = poolUeberGrenze(x);
     return `<label style="display:flex;gap:6px;align-items:baseline;padding:2px 0"><input type="checkbox" data-pool-wahl="${id}" ${an && !ueber ? 'checked' : ''}>
-      <span>${x.stern ? '⭐ ' : ''}<b>${esc(x.medium || x.email)}</b>${x.ressort ? ' · ' + esc(x.ressort) : ''}${x.name ? ' · ' + esc(x.name) : ''} <span class="klein" style="color:var(--mt)">${esc(x.email)}</span>
+      <span>${x.stern ? '⭐ ' : ''}<b>${esc(x.medium || x.email || 'Redaktion')}</b>${x.ressort ? ' · ' + esc(x.ressort) : ''}${x.name ? ' · ' + esc(x.name) : ''}${x.email ? ` <span class="klein">${esc(x.email)}</span>` : ''}
       ${ueber ? ` <span class="chip" style="background:#fff3cd;color:#7a5b00" title="Obergrenze: ${d.grenze.max_tag} pro Tag, ${d.grenze.max_woche} pro Woche (KPÖ-weit)">⚠ schon ${x.heute}× heute / ${x.woche}× diese Woche</span>` : x.woche ? ` <span class="klein">(${x.woche}× diese Woche)</span>` : ''}
       ${grund ? `<br><span class="klein"><i>${esc(grund)}</i></span>` : ''}</span></label>`;
   };
@@ -1826,16 +1660,20 @@ function poolZeichnen() {
   poolIntern = d.kandidaten.filter((x) => x.intern && x.ok).map((x) => x.kontakt_id);
   const rest = d.kandidaten.filter((x) => x.ok && !x.intern && !gezeigt.has(x.kontakt_id));
   const nicht = d.kandidaten.filter((x) => !x.ok);
-  $('ePool').innerHTML = `${d.ki_fehlt ? `<div class="warn" style="background:#fff3cd;color:#7a5b00;margin:0 0 6px">Die KI ist gerade nicht erreichbar – das ist eine <b>Vorauswahl nach festen Regeln</b> (euer Gebiet, euer Land, ⭐, „nimmt Lokales“). Bitte kurz drüberschauen. <a href="#" data-pool-neu>KI nochmal versuchen</a></div>` : ''}${v.einschaetzung ? `<p class="klein" style="margin:0 0 4px">🤖 ${esc(v.einschaetzung)}</p>` : ''}
+  $('ePool').innerHTML = `${d.ki_fehlt ? `<div class="warn" style="background:#fff3cd;color:#7a5b00;margin:0 0 6px">Die KI ist gerade nicht erreichbar – das ist eine <b>Vorauswahl nach festen Regeln</b> (euer Gebiet, euer Land, ⭐, „nimmt Lokales“). Bitte kurz drüberschauen. <a href="#" data-pool-neu>KI nochmal versuchen</a></div>` : ''}
+    <p style="margin:4px 0"><b id="ePoolZahl"></b> <span class="klein">· ${v.kern.length} sicher, ${v.empfohlen.length} mit guter Chance${v.grenzfall.length ? `, ${v.grenzfall.length} Grenzfälle nicht angehakt` : ''}</span></p>
+    ${v.einschaetzung ? `<p class="klein" style="margin:0 0 6px"><b>Warum diese Auswahl:</b> ${esc(v.einschaetzung)}</p>` : ''}
+    <details id="ePoolListe" ${poolListeOffen ? 'open' : ''} style="margin:6px 0"><summary class="klein" style="cursor:pointer">Empfänger ansehen und ändern</summary>
     ${gruppe('Kern', '– bringen das sicher', kern)}${gruppe('Empfohlen', '– gute Chance', empf)}${gruppe('Grenzfälle', '– nur wenn ihr wollt', grenz, false)}
-    ${poolIntern.length ? `<label style="display:flex;gap:6px;align-items:baseline;margin:8px 0"><input type="checkbox" id="ePoolIntern"> <span><b>Partei intern mitschicken</b> <span class="klein">– alle ${poolIntern.length} KPÖ-Medien und -Leute</span></span></label>` : ''}
     <details style="margin:6px 0"><summary class="klein">Weitere aus dem Pool hinzufügen (${rest.length})</summary>
-      <input id="ePoolSuche" placeholder="Medium, Name oder Mail suchen …" style="width:100%;margin:4px 0"><div id="ePoolRest"></div></details>
+      <input id="ePoolSuche" placeholder="Medium oder Ressort suchen …" style="width:100%;margin:4px 0"><div id="ePoolRest"></div></details>
     ${nicht.length ? `<p class="klein" style="margin:2px 0">Nicht dabei: ${nicht.length} (${[...new Set(nicht.map((x) => x.grund))].map(esc).join(', ')})</p>` : ''}
-    <p style="margin:6px 0"><b id="ePoolZahl"></b> <a href="#" class="klein" data-pool-neu>neu vorschlagen</a></p>`;
+    <a href="#" class="klein" data-pool-neu>KI neu vorschlagen lassen</a></details>
+    ${poolIntern.length ? `<label style="display:flex;gap:6px;align-items:baseline;margin:8px 0"><input type="checkbox" id="ePoolIntern"> <span><b>Partei intern mitschicken</b> <span class="klein">– alle ${poolIntern.length} KPÖ-Medien und -Leute</span></span></label>` : ''}`;
+  $('ePoolListe')?.addEventListener('toggle', (ev) => { poolListeOffen = ev.target.open; });
   poolZaehlen();
 }
-let poolIntern = [];
+let poolIntern = [], poolListeOffen = false;
 // gewählte Kontakte: angehakte plus – wenn eingeschaltet – alle partei-internen
 const poolAuswahl = () => [...new Set([...document.querySelectorAll('[data-pool-wahl]:checked')].map((c) => c.dataset.poolWahl).concat($('ePoolIntern')?.checked ? poolIntern : []))];
 function poolZaehlen() {
@@ -1846,9 +1684,9 @@ function poolZaehlen() {
 $('entwurf').addEventListener('change', (e) => { if (e.target.dataset.poolWahl) { document.querySelectorAll(`[data-pool-wahl="${e.target.dataset.poolWahl}"]`).forEach((c) => c.checked = e.target.checked); poolZaehlen(); } if (e.target.dataset.vtWahl || e.target.id === 'ePoolIntern') poolZaehlen(); });
 $('entwurf').addEventListener('input', (e) => {
   if (e.target.id !== 'ePoolSuche' || !poolDaten) return;
-  const q = e.target.value.trim().toLowerCase(), schon = new Set([...document.querySelectorAll('#ePool > details:not(:has(#ePoolSuche)) [data-pool-wahl]')].map((c) => c.dataset.poolWahl));
+  const q = e.target.value.trim().toLowerCase(), schon = new Set([...document.querySelectorAll('#ePool [data-pool-wahl]')].filter((c) => !c.closest('#ePoolRest')).map((c) => c.dataset.poolWahl));
   const treffer = q.length < 2 ? [] : poolDaten.kandidaten.filter((x) => x.ok && !x.intern && !schon.has(x.kontakt_id) && [x.medium, x.name, x.email, x.ressort].some((y) => String(y || '').toLowerCase().includes(q))).slice(0, 15);
-  $('ePoolRest').innerHTML = treffer.map((x) => `<label style="display:flex;gap:6px;padding:2px 0"><input type="checkbox" data-pool-wahl="${x.kontakt_id}"> <span><b>${esc(x.medium || x.email)}</b>${x.ressort ? ' · ' + esc(x.ressort) : ''}${x.name ? ' · ' + esc(x.name) : ''} <span class="klein">${esc(x.email)}</span></span></label>`).join('') || (q.length >= 2 ? '<span class="klein">Nichts gefunden. Neue Kontakte im Tab „Medienkontakte“ anlegen.</span>' : '');
+  $('ePoolRest').innerHTML = treffer.map((x) => `<label style="display:flex;gap:6px;padding:2px 0"><input type="checkbox" data-pool-wahl="${x.kontakt_id}"> <span><b>${esc(x.medium || x.email || 'Redaktion')}</b>${x.ressort ? ' · ' + esc(x.ressort) : ''}${x.name ? ' · ' + esc(x.name) : ''}${x.email ? ` <span class="klein">${esc(x.email)}</span>` : ''}</span></label>`).join('') || (q.length >= 2 ? '<span class="klein">Nichts gefunden. Neue Kontakte im Tab „Medienkontakte“ anlegen.</span>' : '');
 });
 $('entwurf').addEventListener('click', (e) => { if (e.target.dataset.poolNeu !== undefined) { e.preventDefault(); $('ePool').textContent = 'KI sucht neu …'; poolLaden(true); } });
 const websiteBox = (id) => `<div class="warn" style="margin-top:8px">🌐 <b>Schon auf die Website hochgeladen?</b> Das vergisst man leicht – bitte gleich erledigen. <button data-website="${id}">Ja, ist online</button></div>`;
