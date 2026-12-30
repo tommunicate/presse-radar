@@ -1,0 +1,792 @@
+{
+ "AT111": {
+  "name": "Mittelburgenland",
+  "bezirke": [
+   {
+    "code": 108,
+    "name": "Oberpullendorf",
+    "gemeinden": 28
+   }
+  ]
+ },
+ "AT112": {
+  "name": "Nordburgenland",
+  "bezirke": [
+   {
+    "code": 101,
+    "name": "Eisenstadt(Stadt)",
+    "gemeinden": 1
+   },
+   {
+    "code": 102,
+    "name": "Rust(Stadt)",
+    "gemeinden": 1
+   },
+   {
+    "code": 103,
+    "name": "Eisenstadt-Umgebung",
+    "gemeinden": 23
+   },
+   {
+    "code": 106,
+    "name": "Mattersburg",
+    "gemeinden": 19
+   },
+   {
+    "code": 107,
+    "name": "Neusiedl am See",
+    "gemeinden": 27
+   }
+  ]
+ },
+ "AT113": {
+  "name": "Südburgenland",
+  "bezirke": [
+   {
+    "code": 104,
+    "name": "Güssing",
+    "gemeinden": 28
+   },
+   {
+    "code": 105,
+    "name": "Jennersdorf",
+    "gemeinden": 12
+   },
+   {
+    "code": 109,
+    "name": "Oberwart",
+    "gemeinden": 32
+   }
+  ]
+ },
+ "AT121": {
+  "name": "Mostviertel-Eisenwurzen",
+  "bezirke": [
+   {
+    "code": 303,
+    "name": "Waidhofen an der Ybbs(Stadt)",
+    "gemeinden": 1
+   },
+   {
+    "code": 305,
+    "name": "Amstetten",
+    "gemeinden": 34
+   },
+   {
+    "code": 315,
+    "name": "Melk",
+    "gemeinden": 40
+   },
+   {
+    "code": 320,
+    "name": "Scheibbs",
+    "gemeinden": 18
+   }
+  ]
+ },
+ "AT122": {
+  "name": "Niederösterreich-Süd",
+  "bezirke": [
+   {
+    "code": 304,
+    "name": "Wiener Neustadt(Stadt)",
+    "gemeinden": 1
+   },
+   {
+    "code": 306,
+    "name": "Baden",
+    "gemeinden": 8
+   },
+   {
+    "code": 314,
+    "name": "Lilienfeld",
+    "gemeinden": 14
+   },
+   {
+    "code": 318,
+    "name": "Neunkirchen",
+    "gemeinden": 44
+   },
+   {
+    "code": 323,
+    "name": "Wiener Neustadt(Land)",
+    "gemeinden": 35
+   }
+  ]
+ },
+ "AT123": {
+  "name": "Sankt Pölten",
+  "bezirke": [
+   {
+    "code": 302,
+    "name": "Sankt Pölten(Stadt)",
+    "gemeinden": 1
+   },
+   {
+    "code": 319,
+    "name": "Sankt Pölten(Land)",
+    "gemeinden": 39
+   }
+  ]
+ },
+ "AT124": {
+  "name": "Waldviertel",
+  "bezirke": [
+   {
+    "code": 301,
+    "name": "Krems an der Donau(Stadt)",
+    "gemeinden": 1
+   },
+   {
+    "code": 309,
+    "name": "Gmünd",
+    "gemeinden": 21
+   },
+   {
+    "code": 311,
+    "name": "Horn",
+    "gemeinden": 20
+   },
+   {
+    "code": 313,
+    "name": "Krems(Land)",
+    "gemeinden": 30
+   },
+   {
+    "code": 322,
+    "name": "Waidhofen an der Thaya",
+    "gemeinden": 15
+   },
+   {
+    "code": 325,
+    "name": "Zwettl",
+    "gemeinden": 24
+   }
+  ]
+ },
+ "AT125": {
+  "name": "Weinviertel",
+  "bezirke": [
+   {
+    "code": 308,
+    "name": "Gänserndorf",
+    "gemeinden": 10
+   },
+   {
+    "code": 310,
+    "name": "Hollabrunn",
+    "gemeinden": 24
+   },
+   {
+    "code": 316,
+    "name": "Mistelbach",
+    "gemeinden": 27
+   }
+  ]
+ },
+ "AT126": {
+  "name": "Wiener Umland/Nordteil",
+  "bezirke": [
+   {
+    "code": 308,
+    "name": "Gänserndorf",
+    "gemeinden": 34
+   },
+   {
+    "code": 312,
+    "name": "Korneuburg",
+    "gemeinden": 20
+   },
+   {
+    "code": 316,
+    "name": "Mistelbach",
+    "gemeinden": 9
+   },
+   {
+    "code": 319,
+    "name": "Sankt Pölten(Land)",
+    "gemeinden": 6
+   },
+   {
+    "code": 321,
+    "name": "Tulln",
+    "gemeinden": 22
+   }
+  ]
+ },
+ "AT127": {
+  "name": "Wiener Umland/Südteil",
+  "bezirke": [
+   {
+    "code": 306,
+    "name": "Baden",
+    "gemeinden": 22
+   },
+   {
+    "code": 307,
+    "name": "Bruck an der Leitha",
+    "gemeinden": 33
+   },
+   {
+    "code": 317,
+    "name": "Mödling",
+    "gemeinden": 20
+   }
+  ]
+ },
+ "AT130": {
+  "name": "Wien",
+  "bezirke": [
+   {
+    "code": 900,
+    "name": "Wien",
+    "gemeinden": 1
+   },
+   {
+    "code": 901,
+    "name": "Wien  1.,Innere Stadt",
+    "gemeinden": 1
+   },
+   {
+    "code": 902,
+    "name": "Wien  2.,Leopoldstadt",
+    "gemeinden": 1
+   },
+   {
+    "code": 903,
+    "name": "Wien  3.,Landstraße",
+    "gemeinden": 1
+   },
+   {
+    "code": 904,
+    "name": "Wien  4.,Wieden",
+    "gemeinden": 1
+   },
+   {
+    "code": 905,
+    "name": "Wien  5.,Margareten",
+    "gemeinden": 1
+   },
+   {
+    "code": 906,
+    "name": "Wien  6.,Mariahilf",
+    "gemeinden": 1
+   },
+   {
+    "code": 907,
+    "name": "Wien  7.,Neubau",
+    "gemeinden": 1
+   },
+   {
+    "code": 908,
+    "name": "Wien  8.,Josefstadt",
+    "gemeinden": 1
+   },
+   {
+    "code": 909,
+    "name": "Wien  9.,Alsergrund",
+    "gemeinden": 1
+   },
+   {
+    "code": 910,
+    "name": "Wien 10.,Favoriten",
+    "gemeinden": 1
+   },
+   {
+    "code": 911,
+    "name": "Wien 11.,Simmering",
+    "gemeinden": 1
+   },
+   {
+    "code": 912,
+    "name": "Wien 12.,Meidling",
+    "gemeinden": 1
+   },
+   {
+    "code": 913,
+    "name": "Wien 13.,Hietzing",
+    "gemeinden": 1
+   },
+   {
+    "code": 914,
+    "name": "Wien 14.,Penzing",
+    "gemeinden": 1
+   },
+   {
+    "code": 915,
+    "name": "Wien 15.,Rudolfsheim-Fünfhaus",
+    "gemeinden": 1
+   },
+   {
+    "code": 916,
+    "name": "Wien 16.,Ottakring",
+    "gemeinden": 1
+   },
+   {
+    "code": 917,
+    "name": "Wien 17.,Hernals",
+    "gemeinden": 1
+   },
+   {
+    "code": 918,
+    "name": "Wien 18.,Währing",
+    "gemeinden": 1
+   },
+   {
+    "code": 919,
+    "name": "Wien 19.,Döbling",
+    "gemeinden": 1
+   },
+   {
+    "code": 920,
+    "name": "Wien 20.,Brigittenau",
+    "gemeinden": 1
+   },
+   {
+    "code": 921,
+    "name": "Wien 21.,Floridsdorf",
+    "gemeinden": 1
+   },
+   {
+    "code": 922,
+    "name": "Wien 22.,Donaustadt",
+    "gemeinden": 1
+   },
+   {
+    "code": 923,
+    "name": "Wien 23.,Liesing",
+    "gemeinden": 1
+   }
+  ]
+ },
+ "AT211": {
+  "name": "Klagenfurt-Villach",
+  "bezirke": [
+   {
+    "code": 201,
+    "name": "Klagenfurt Stadt",
+    "gemeinden": 1
+   },
+   {
+    "code": 202,
+    "name": "Villach Stadt",
+    "gemeinden": 1
+   },
+   {
+    "code": 204,
+    "name": "Klagenfurt Land",
+    "gemeinden": 19
+   },
+   {
+    "code": 207,
+    "name": "Villach Land",
+    "gemeinden": 19
+   }
+  ]
+ },
+ "AT212": {
+  "name": "Oberkärnten",
+  "bezirke": [
+   {
+    "code": 203,
+    "name": "Hermagor",
+    "gemeinden": 7
+   },
+   {
+    "code": 206,
+    "name": "Spittal an der Drau",
+    "gemeinden": 33
+   },
+   {
+    "code": 210,
+    "name": "Feldkirchen",
+    "gemeinden": 10
+   }
+  ]
+ },
+ "AT213": {
+  "name": "Unterkärnten",
+  "bezirke": [
+   {
+    "code": 205,
+    "name": "Sankt Veit an der Glan",
+    "gemeinden": 20
+   },
+   {
+    "code": 208,
+    "name": "Völkermarkt",
+    "gemeinden": 13
+   },
+   {
+    "code": 209,
+    "name": "Wolfsberg",
+    "gemeinden": 9
+   }
+  ]
+ },
+ "AT221": {
+  "name": "Graz",
+  "bezirke": [
+   {
+    "code": 601,
+    "name": "Graz(Stadt)",
+    "gemeinden": 1
+   },
+   {
+    "code": 606,
+    "name": "Graz-Umgebung",
+    "gemeinden": 36
+   }
+  ]
+ },
+ "AT222": {
+  "name": "Liezen",
+  "bezirke": [
+   {
+    "code": 612,
+    "name": "Liezen",
+    "gemeinden": 29
+   }
+  ]
+ },
+ "AT223": {
+  "name": "Östliche Obersteiermark",
+  "bezirke": [
+   {
+    "code": 611,
+    "name": "Leoben",
+    "gemeinden": 16
+   },
+   {
+    "code": 621,
+    "name": "Bruck-Mürzzuschlag",
+    "gemeinden": 19
+   }
+  ]
+ },
+ "AT224": {
+  "name": "Oststeiermark",
+  "bezirke": [
+   {
+    "code": 617,
+    "name": "Weiz",
+    "gemeinden": 31
+   },
+   {
+    "code": 622,
+    "name": "Hartberg-Fürstenfeld",
+    "gemeinden": 35
+   },
+   {
+    "code": 623,
+    "name": "Südoststeiermark",
+    "gemeinden": 25
+   }
+  ]
+ },
+ "AT225": {
+  "name": "West- und Südsteiermark",
+  "bezirke": [
+   {
+    "code": 603,
+    "name": "Deutschlandsberg",
+    "gemeinden": 15
+   },
+   {
+    "code": 610,
+    "name": "Leibnitz",
+    "gemeinden": 29
+   },
+   {
+    "code": 616,
+    "name": "Voitsberg",
+    "gemeinden": 15
+   }
+  ]
+ },
+ "AT226": {
+  "name": "Westliche Obersteiermark",
+  "bezirke": [
+   {
+    "code": 614,
+    "name": "Murau",
+    "gemeinden": 14
+   },
+   {
+    "code": 620,
+    "name": "Murtal",
+    "gemeinden": 20
+   }
+  ]
+ },
+ "AT311": {
+  "name": "Innviertel",
+  "bezirke": [
+   {
+    "code": 404,
+    "name": "Braunau",
+    "gemeinden": 46
+   },
+   {
+    "code": 408,
+    "name": "Grieskirchen",
+    "gemeinden": 33
+   },
+   {
+    "code": 412,
+    "name": "Ried",
+    "gemeinden": 36
+   },
+   {
+    "code": 414,
+    "name": "Schärding",
+    "gemeinden": 30
+   }
+  ]
+ },
+ "AT312": {
+  "name": "Linz-Wels",
+  "bezirke": [
+   {
+    "code": 401,
+    "name": "Stadt Linz",
+    "gemeinden": 1
+   },
+   {
+    "code": 403,
+    "name": "Stadt Wels",
+    "gemeinden": 1
+   },
+   {
+    "code": 405,
+    "name": "Eferding",
+    "gemeinden": 12
+   },
+   {
+    "code": 410,
+    "name": "Linz-Land",
+    "gemeinden": 22
+   },
+   {
+    "code": 416,
+    "name": "Urfahr-Umgebung",
+    "gemeinden": 18
+   },
+   {
+    "code": 418,
+    "name": "Wels-Land",
+    "gemeinden": 24
+   }
+  ]
+ },
+ "AT313": {
+  "name": "Mühlviertel",
+  "bezirke": [
+   {
+    "code": 406,
+    "name": "Freistadt",
+    "gemeinden": 27
+   },
+   {
+    "code": 411,
+    "name": "Perg",
+    "gemeinden": 26
+   },
+   {
+    "code": 413,
+    "name": "Rohrbach",
+    "gemeinden": 37
+   },
+   {
+    "code": 416,
+    "name": "Urfahr-Umgebung",
+    "gemeinden": 9
+   }
+  ]
+ },
+ "AT314": {
+  "name": "Steyr-Kirchdorf",
+  "bezirke": [
+   {
+    "code": 402,
+    "name": "Stadt Steyr",
+    "gemeinden": 1
+   },
+   {
+    "code": 409,
+    "name": "Kirchdorf",
+    "gemeinden": 23
+   },
+   {
+    "code": 415,
+    "name": "Steyr-Land",
+    "gemeinden": 20
+   }
+  ]
+ },
+ "AT315": {
+  "name": "Traunviertel",
+  "bezirke": [
+   {
+    "code": 407,
+    "name": "Gmunden",
+    "gemeinden": 20
+   },
+   {
+    "code": 417,
+    "name": "Vöcklabruck",
+    "gemeinden": 52
+   }
+  ]
+ },
+ "AT321": {
+  "name": "Lungau",
+  "bezirke": [
+   {
+    "code": 505,
+    "name": "Tamsweg",
+    "gemeinden": 15
+   }
+  ]
+ },
+ "AT322": {
+  "name": "Pinzgau-Pongau",
+  "bezirke": [
+   {
+    "code": 504,
+    "name": "Sankt Johann im Pongau",
+    "gemeinden": 25
+   },
+   {
+    "code": 506,
+    "name": "Zell am See",
+    "gemeinden": 28
+   }
+  ]
+ },
+ "AT323": {
+  "name": "Salzburg und Umgebung",
+  "bezirke": [
+   {
+    "code": 501,
+    "name": "Salzburg(Stadt)",
+    "gemeinden": 1
+   },
+   {
+    "code": 502,
+    "name": "Hallein",
+    "gemeinden": 13
+   },
+   {
+    "code": 503,
+    "name": "Salzburg-Umgebung",
+    "gemeinden": 37
+   }
+  ]
+ },
+ "AT331": {
+  "name": "Außerfern",
+  "bezirke": [
+   {
+    "code": 708,
+    "name": "Reutte",
+    "gemeinden": 37
+   }
+  ]
+ },
+ "AT332": {
+  "name": "Innsbruck",
+  "bezirke": [
+   {
+    "code": 701,
+    "name": "Innsbruck-Stadt",
+    "gemeinden": 1
+   },
+   {
+    "code": 703,
+    "name": "Innsbruck-Land",
+    "gemeinden": 63
+   }
+  ]
+ },
+ "AT333": {
+  "name": "Osttirol",
+  "bezirke": [
+   {
+    "code": 707,
+    "name": "Lienz",
+    "gemeinden": 33
+   }
+  ]
+ },
+ "AT334": {
+  "name": "Tiroler Oberland",
+  "bezirke": [
+   {
+    "code": 702,
+    "name": "Imst",
+    "gemeinden": 24
+   },
+   {
+    "code": 706,
+    "name": "Landeck",
+    "gemeinden": 30
+   }
+  ]
+ },
+ "AT335": {
+  "name": "Tiroler Unterland",
+  "bezirke": [
+   {
+    "code": 704,
+    "name": "Kitzbühel",
+    "gemeinden": 20
+   },
+   {
+    "code": 705,
+    "name": "Kufstein",
+    "gemeinden": 30
+   },
+   {
+    "code": 709,
+    "name": "Schwaz",
+    "gemeinden": 39
+   }
+  ]
+ },
+ "AT341": {
+  "name": "Bludenz-Bregenzer Wald",
+  "bezirke": [
+   {
+    "code": 801,
+    "name": "Bludenz",
+    "gemeinden": 29
+   },
+   {
+    "code": 802,
+    "name": "Bregenz",
+    "gemeinden": 19
+   }
+  ]
+ },
+ "AT342": {
+  "name": "Rheintal-Bodenseegebiet",
+  "bezirke": [
+   {
+    "code": 802,
+    "name": "Bregenz",
+    "gemeinden": 21
+   },
+   {
+    "code": 803,
+    "name": "Dornbirn",
+    "gemeinden": 3
+   },
+   {
+    "code": 804,
+    "name": "Feldkirch",
+    "gemeinden": 24
+   }
+  ]
+ }
+}
