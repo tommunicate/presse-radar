@@ -1069,7 +1069,7 @@ function zeichneEntwurf() {
     ${offen.versaende.map((s) => `<div class="klein" style="margin:2px 0">${s.status === 'versendet' ? '✓' : s.status === 'laeuft' ? '…' : '⚠'} ${zeit(s.zeit)} an ${s.einzeln ? 'einzelne Adresse(n)' : s.verteiler ? '„' + esc(s.verteiler.name) + '“' : 'Auswahl aus dem Pool'}: ${s.gesendet} von ${s.anzahl} verschickt${s.fehler ? `, <span class="fehler">${s.fehler} fehlgeschlagen</span>` : ''}${s.status === 'laeuft' ? ` <button data-versand-weiter="${s.id}">Fortsetzen</button>` : ''}</div>`).join('')}
     ${!offen.postfach ? '<p class="klein">Zuerst unter Einstellungen → Versand das Postfach der Einheit eintragen.</p>'
       : `<div id="ePool" class="klein" style="margin:6px 0">KI sucht die passenden Redaktionen aus dem Pool …</div>
-      ${offen.verteiler.length ? `<details style="margin:4px 0"><summary class="klein">Stattdessen ganze alte Verteiler wählen</summary><div style="display:flex;gap:10px;flex-wrap:wrap;margin:6px 0">${offen.verteiler.map((x) => `<label class="klein" style="border:1px solid var(--ln);border-radius:8px;padding:6px 10px"><input type="checkbox" data-vt-wahl="${x.id}"> ${esc(x.name)} (${x.anzahl})</label>`).join('')}</div></details>` : ''}
+      ${offen.verteiler.length ? `<details style="margin:4px 0"><summary class="klein" style="color:var(--mt)">Alte Verteiler (laufen aus – nur noch übergangsweise)</summary><div style="display:flex;gap:10px;flex-wrap:wrap;margin:6px 0">${offen.verteiler.map((x) => `<label class="klein" style="border:1px solid var(--ln);border-radius:8px;padding:6px 10px"><input type="checkbox" data-vt-wahl="${x.id}"> ${esc(x.name)} (${x.anzahl})</label>`).join('')}</div></details>` : ''}
       ${offen.signaturen.length > 1 ? `<p class="klein" style="margin:4px 0">Signatur: <select id="eSignatur">${offen.signaturen.map((s) => `<option value="${s.id}" ${s.standard ? 'selected' : ''}>${esc(s.bezeichnung)}</option>`).join('')}</select></p>` : ''}
       <p style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0"><button id="eTestmail">Testmail an ${esc(offen.postfach.email)}</button> <button class="primar" id="eSenden" ${sendeSperre ? `disabled title="${sendeSperre}"` : ''}>Jetzt versenden</button><span id="eSendeSperre" hidden>${sendeSperre ? 1 : ''}</span>${sendeSperre ? ` <span class="klein fehler" style="align-self:center">${sendeSperre}</span>` : ''} <span id="eVersandStatus" class="klein" style="align-self:center"></span></p>
       ${offen.vorlageText ? '' : '<p class="klein fehler" style="margin:0 0 4px">Es fehlt noch der Begleittext für die Mail. Bitte unter Einstellungen → Mailvorlage eintragen.</p>'}
@@ -1228,7 +1228,7 @@ $('entwurf').addEventListener('click', async (e) => {
     let ids;
     if (t.id === 'eSenden') {
       const wahl = [...document.querySelectorAll('[data-vt-wahl]:checked')].map((c) => c.dataset.vtWahl);
-      const pool = [...new Set([...document.querySelectorAll('[data-pool-wahl]:checked')].map((c) => c.dataset.poolWahl))];
+      const pool = poolAuswahl();
       if (!wahl.length && pool.length) {
         const ueber = pool.filter((id) => poolUeberGrenze(poolDaten?.kandidaten.find((k) => k.kontakt_id === id))).length;
         if (!confirm(`„${$('eTitel').value}“ jetzt an ${pool.length} Redaktionen aus dem Pool verschicken, von ${offen.postfach.email}?${ueber ? `\n\n⚠ ${ueber} davon haben die Obergrenze schon erreicht.` : ''}\n\nDas lässt sich nicht rückgängig machen.`)) return;
@@ -1622,7 +1622,7 @@ function poolZeichnen() {
     const x = k.get(id); if (!x || !x.ok || gezeigt.has(id)) return ''; gezeigt.add(id);
     const ueber = poolUeberGrenze(x);
     return `<label style="display:flex;gap:6px;align-items:baseline;padding:2px 0"><input type="checkbox" data-pool-wahl="${id}" ${an && !ueber ? 'checked' : ''}>
-      <span>${x.stern ? '⭐ ' : ''}<b>${esc(x.medium || x.email)}</b>${x.ressort ? ' · ' + esc(x.ressort) : ''}${x.name ? ' · ' + esc(x.name) : ''} <span class="klein" style="color:var(--mut)">${esc(x.email)}</span>
+      <span>${x.stern ? '⭐ ' : ''}<b>${esc(x.medium || x.email)}</b>${x.ressort ? ' · ' + esc(x.ressort) : ''}${x.name ? ' · ' + esc(x.name) : ''} <span class="klein" style="color:var(--mt)">${esc(x.email)}</span>
       ${ueber ? ` <span class="chip" style="background:#fff3cd;color:#7a5b00" title="Obergrenze: ${d.grenze.max_tag} pro Tag, ${d.grenze.max_woche} pro Woche (KPÖ-weit)">⚠ schon ${x.heute}× heute / ${x.woche}× diese Woche</span>` : x.woche ? ` <span class="klein">(${x.woche}× diese Woche)</span>` : ''}
       ${grund ? `<br><span class="klein"><i>${esc(grund)}</i></span>` : ''}</span></label>`;
   };
@@ -1630,28 +1630,31 @@ function poolZeichnen() {
   const v = d.vorschlag;
   const kern = v.kern.map((id) => zeile(id, true)).join(''), empf = v.empfohlen.map((id) => zeile(id, true)).join('');
   const grenz = v.grenzfall.map((g) => zeile(g.id, false, g.grund)).join('');
-  const intern = d.kandidaten.filter((x) => x.intern && x.ok).map((x) => zeile(x.kontakt_id, false)).join('');
+  poolIntern = d.kandidaten.filter((x) => x.intern && x.ok).map((x) => x.kontakt_id);
   const rest = d.kandidaten.filter((x) => x.ok && !x.intern && !gezeigt.has(x.kontakt_id));
   const nicht = d.kandidaten.filter((x) => !x.ok);
   $('ePool').innerHTML = `${d.ki_fehlt ? `<div class="warn" style="background:#fff3cd;color:#7a5b00;margin:0 0 6px">Die KI ist gerade nicht erreichbar – das ist eine <b>Vorauswahl nach festen Regeln</b> (euer Gebiet, euer Land, ⭐, „nimmt Lokales“). Bitte kurz drüberschauen. <a href="#" data-pool-neu>KI nochmal versuchen</a></div>` : ''}${v.einschaetzung ? `<p class="klein" style="margin:0 0 4px">🤖 ${esc(v.einschaetzung)}</p>` : ''}
     ${gruppe('Kern', '– bringen das sicher', kern)}${gruppe('Empfohlen', '– gute Chance', empf)}${gruppe('Grenzfälle', '– nur wenn ihr wollt', grenz, false)}
-    ${gruppe('Partei intern', '– KPÖ-Medien und -Leute', intern, false)}
+    ${poolIntern.length ? `<label style="display:flex;gap:6px;align-items:baseline;margin:8px 0"><input type="checkbox" id="ePoolIntern"> <span><b>Partei intern mitschicken</b> <span class="klein">– alle ${poolIntern.length} KPÖ-Medien und -Leute</span></span></label>` : ''}
     <details style="margin:6px 0"><summary class="klein">Weitere aus dem Pool hinzufügen (${rest.length})</summary>
       <input id="ePoolSuche" placeholder="Medium, Name oder Mail suchen …" style="width:100%;margin:4px 0"><div id="ePoolRest"></div></details>
     ${nicht.length ? `<p class="klein" style="margin:2px 0">Nicht dabei: ${nicht.length} (${[...new Set(nicht.map((x) => x.grund))].map(esc).join(', ')})</p>` : ''}
     <p style="margin:6px 0"><b id="ePoolZahl"></b> <a href="#" class="klein" data-pool-neu>neu vorschlagen</a></p>`;
   poolZaehlen();
 }
+let poolIntern = [];
+// gewählte Kontakte: angehakte plus – wenn eingeschaltet – alle partei-internen
+const poolAuswahl = () => [...new Set([...document.querySelectorAll('[data-pool-wahl]:checked')].map((c) => c.dataset.poolWahl).concat($('ePoolIntern')?.checked ? poolIntern : []))];
 function poolZaehlen() {
-  const n = new Set([...document.querySelectorAll('[data-pool-wahl]:checked')].map((c) => c.dataset.poolWahl)).size;
+  const n = poolAuswahl().length;
   if ($('ePoolZahl')) $('ePoolZahl').textContent = `${n} Redaktionen ausgewählt`;
   if ($('eSenden') && !$('eSendeSperre')?.textContent) $('eSenden').textContent = n ? `An ${n} Redaktionen versenden` : 'Jetzt versenden';
 }
-$('entwurf').addEventListener('change', (e) => { if (e.target.dataset.poolWahl) { document.querySelectorAll(`[data-pool-wahl="${e.target.dataset.poolWahl}"]`).forEach((c) => c.checked = e.target.checked); poolZaehlen(); } if (e.target.dataset.vtWahl) poolZaehlen(); });
+$('entwurf').addEventListener('change', (e) => { if (e.target.dataset.poolWahl) { document.querySelectorAll(`[data-pool-wahl="${e.target.dataset.poolWahl}"]`).forEach((c) => c.checked = e.target.checked); poolZaehlen(); } if (e.target.dataset.vtWahl || e.target.id === 'ePoolIntern') poolZaehlen(); });
 $('entwurf').addEventListener('input', (e) => {
   if (e.target.id !== 'ePoolSuche' || !poolDaten) return;
   const q = e.target.value.trim().toLowerCase(), schon = new Set([...document.querySelectorAll('#ePool > details:not(:has(#ePoolSuche)) [data-pool-wahl]')].map((c) => c.dataset.poolWahl));
-  const treffer = q.length < 2 ? [] : poolDaten.kandidaten.filter((x) => x.ok && !schon.has(x.kontakt_id) && [x.medium, x.name, x.email, x.ressort].some((y) => String(y || '').toLowerCase().includes(q))).slice(0, 15);
+  const treffer = q.length < 2 ? [] : poolDaten.kandidaten.filter((x) => x.ok && !x.intern && !schon.has(x.kontakt_id) && [x.medium, x.name, x.email, x.ressort].some((y) => String(y || '').toLowerCase().includes(q))).slice(0, 15);
   $('ePoolRest').innerHTML = treffer.map((x) => `<label style="display:flex;gap:6px;padding:2px 0"><input type="checkbox" data-pool-wahl="${x.kontakt_id}"> <span><b>${esc(x.medium || x.email)}</b>${x.ressort ? ' · ' + esc(x.ressort) : ''}${x.name ? ' · ' + esc(x.name) : ''} <span class="klein">${esc(x.email)}</span></span></label>`).join('') || (q.length >= 2 ? '<span class="klein">Nichts gefunden. Neue Kontakte im Tab „Medienkontakte“ anlegen.</span>' : '');
 });
 $('entwurf').addEventListener('click', (e) => { if (e.target.dataset.poolNeu !== undefined) { e.preventDefault(); $('ePool').textContent = 'KI sucht neu …'; poolLaden(true); } });
