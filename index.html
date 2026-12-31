@@ -466,6 +466,10 @@ const sb = createClient('https://jxigkyyfuruwzljybvcy.supabase.co', 'sb_publisha
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
 const zeit = (t) => t ? new Date(t).toLocaleString('de-AT', { weekday:'short', day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit' }) : '';
+// Geplanter Versand: Zeitpunkt lesbar, für <input type="datetime-local"> und Vorschlag „morgen 9 Uhr“
+const zeitPunkt = (t) => t ? new Date(t).toLocaleString('de-AT', { weekday:'long', day:'numeric', month:'numeric', hour:'2-digit', minute:'2-digit' }) + ' Uhr' : '';
+const lokalWert = (t) => { const d = new Date(t); if (isNaN(d)) return ''; const z = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}T${z(d.getHours())}:${z(d.getMinutes())}`; };
+const morgenNeun = () => { const d = new Date(); d.setDate(d.getDate() + 1); d.setHours(9, 0, 0, 0); return d; };
 let einheiten = [], gebietName = {}, adminOrgs = new Set(), ansichtRolle = null, rechte = null, istSuperEcht = false;
 // Rechte in der gewählten Einheit -> Oberfläche (nur Lesen blendet Knöpfe aus)
 async function rechteLaden(org) {
@@ -642,12 +646,14 @@ async function radar(org) {
 async function heute(org) {
   const t0 = new Date(); t0.setHours(0, 0, 0, 0);
   const iso = (d) => d.toISOString().slice(0, 10), bis = new Date(t0.getTime() + 7 * 864e5);
-  const [r, a, p, t, po] = await Promise.all([
+  const [r, a, p, t, po, gv] = await Promise.all([
     sb.rpc('radar_fuer', { p_org: org, p_tage: 3 }),
     sb.from('aussendung').select('id,titel,status,erstellt_am').eq('organisation_id', org).in('status', ['entwurf', 'in_freigabe', 'zurueck', 'freigegeben']).gte('erstellt_am', new Date(t0.getTime() - 30 * 864e5).toISOString()).order('erstellt_am', { ascending: false }).limit(5),
     sb.from('plan_eintrag').select('id,datum,titel,art,status,automatisch,aussendung_id,website_am,aussendung:aussendung_id(website_am)').eq('organisation_id', org).neq('status', 'verworfen').gte('datum', iso(new Date(t0.getTime() - 30 * 864e5))).lte('datum', iso(bis)).order('datum'),
     sb.from('termin').select('id,beginn,ganztags,titel,ort,art').eq('organisation_id', org).gte('beginn', t0.toISOString()).lte('beginn', bis.toISOString()).order('beginn').limit(20),
-    sb.rpc('plan_oben', { p_org: org })]);
+    sb.rpc('plan_oben', { p_org: org }),
+    sb.from('versand').select('id,betreff,anzahl,status,geplant_fuer,hinweis,variante:variante_id(aussendung_id)').eq('organisation_id', org).not('geplant_fuer', 'is', null)
+      .or(`status.in.(geplant,laeuft),and(status.eq.fehler,geplant_fuer.gte.${new Date(Date.now() - 3 * 864e5).toISOString()})`).order('geplant_fuer')]);
   if ($('einheit').value !== org) return;
   const nm = (await sb.auth.getSession()).data?.session?.user; const name = (nm?.user_metadata?.name || nm?.email?.split(/[@._]/)[0] || '').split(' ')[0].replace(/^./, (c) => c.toUpperCase());
   const themen = radarThemen(r.data || []).filter((x) => x.w >= 3);
@@ -675,6 +681,8 @@ async function heute(org) {
       ${sonst.length ? `<div class="karte liste"><div class="ueber">Was sonst bewegt</div>${sonst.map((x) => `<a href="#" data-geh="radar" class="listenzeile"><span>${esc(x.titel)}</span><span class="klein">${x.wie === 'sonst' ? 'Land / Bund' : 'bei euch'} · ${x.ms.length} ${x.ms.length === 1 ? 'Meldung' : 'Meldungen'}</span></a>`).join('')}<a href="#" data-geh="radar" class="listenzeile mehr">Ganzen Radar ansehen →</a></div>` : ''}
     </div>
     <div class="spalte schmal">
+      ${(gv.data || []).filter((x) => x.status === 'fehler').map((x) => `<div class="hinweisbox"><span>⚠ Geplanter Versand „${esc(x.betreff || '')}“ ging nicht raus: ${esc(x.hinweis || '')}</span><button data-oeffnen-a="${x.variante?.aussendung_id || ''}">Öffnen</button></div>`).join('')}
+      ${(gv.data || []).some((x) => x.status !== 'fehler') ? `<div class="karte"><div class="ueber">Geplanter Versand</div>${(gv.data || []).filter((x) => x.status !== 'fehler').map((x) => `<a href="#" class="arbeit" data-oeffnen-a="${x.variante?.aussendung_id || ''}"><b>${esc(x.betreff || '')}</b><span class="status">${x.status === 'laeuft' ? 'wird gerade verschickt' : '🕒 ' + esc(zeitPunkt(x.geplant_fuer))} · ${x.anzahl} Redaktionen</span></a>`).join('')}</div>` : ''}
       ${ohneWeb.map((x) => `<div class="hinweisbox"><span>„${esc(x.titel)}“ ist versendet – schon auf der Website?</span><button data-website="${x.aussendung_id || ''}" data-website-plan="${x.id}">Ist online</button></div>`).join('')}
       <div class="karte"><div class="ueber">In Arbeit</div>
         ${arbeit.length ? arbeit.map((x) => `<a href="#" class="arbeit" data-oeffnen-a="${x.id}"><b>${esc(x.titel)}</b><span class="status ${STA[x.status]?.[1] || ''}">${STA[x.status]?.[0] || esc(x.status)}</span></a>`).join('') + '<a href="#" data-geh="entwuerfe" class="mehr">Alle Aussendungen →</a>' : '<p class="klein" style="margin:0">Nichts offen. Neue Aussendung unter <a href="#" data-geh="entwuerfe">Aussendungen</a>.</p>'}
@@ -1173,7 +1181,7 @@ async function oeffnen(aussendungId, hinweise) {
   ]);
   const [{ data: vts }, { data: vss }, { data: sigs }, { data: pfs }, { data: mvs }, { data: fotos }] = await Promise.all([
     Promise.resolve({ data: [] }),
-    sb.from('versand').select('id,zeit,betreff,anzahl,gesendet,fehler,status,einzeln').eq('variante_id', v.id).neq('status', 'test').order('zeit'),
+    sb.from('versand').select('id,zeit,betreff,anzahl,gesendet,fehler,status,einzeln,geplant_fuer,hinweis').eq('variante_id', v.id).not('status', 'in', '(test,abgebrochen)').order('zeit'),
     sb.from('signatur').select('id,gebiet,bezeichnung,standard').eq('organisation_id', $('einheit').value).order('angelegt_am'),
     sb.from('postfach').select('email,gebiet,geprueft_am').eq('organisation_id', $('einheit').value),
     sb.from('mailvorlage').select('gebiet,text').eq('organisation_id', $('einheit').value),
@@ -1215,6 +1223,7 @@ function zeichneEntwurf() {
   const sperreOffen = offen.sperren.filter((x) => x.status !== 'frei' && !(x.art === 'forderungen' && x.ki?.erlaubt));
   const zitatOffen = zitate.some((q) => q.freigegeben !== 'ja');
   const ebOffen = offen.ebk.noetig && !offen.ebk.pruefung?.passt;
+  const geplantOffen = offen.versaende.some((x) => x.status === 'geplant' || (x.status === 'laeuft' && x.geplant_fuer));
   const sendeSperre = ebOffen ? (offen.ebk.pruefung ? 'Passt noch nicht zur Ebene – siehe oben' : 'Ebenen-Prüfung läuft …') : sperreOffen.length ? 'Thema gesperrt – erst Freigabe anfragen (oben)' : zitatOffen ? 'Erst alle Zitate freigeben (unten bei „Zitate“)' : '';
   const fehlend = gebiete.length > 1 && !gesperrt ? gebiete.filter((g) => !vs.some((x) => x.gebiet_code === g)) : [];
   const neueste = fassungen[fassungen.length - 1];
@@ -1269,11 +1278,14 @@ function zeichneEntwurf() {
     ${offen.fotoLinks.length ? `<div class="klein" style="margin-top:8px">Eure Fotoablagen: ${offen.fotoLinks.map((l) => `<a href="${esc(l.url)}" target="_blank" rel="noopener" class="chip hg" style="text-decoration:none">📁 ${esc(l.name)} ↗</a>`).join(' ')}</div>` : ''}
     <span id="eFotoStatus" class="klein"></span>
     ${istNeueste ? `<h4 style="margin:14px 0 6px">Versenden</h4>
-    ${offen.versaende.map((s) => `<div class="klein" style="margin:2px 0">${s.status === 'versendet' ? '✓' : s.status === 'laeuft' ? '…' : '⚠'} ${zeit(s.zeit)} an ${s.einzeln ? 'einzelne Adresse(n)' : s.verteiler ? '„' + esc(s.verteiler.name) + '“' : 'Auswahl aus dem Pool'}: ${s.gesendet} von ${s.anzahl} verschickt${s.fehler ? `, <span class="fehler">${s.fehler} fehlgeschlagen</span>` : ''}${s.status === 'laeuft' ? ` <button data-versand-weiter="${s.id}">Fortsetzen</button>` : ''}</div>`).join('')}
+    ${offen.versaende.map((s) => s.status === 'geplant' ? `<div class="hinweisbox" style="display:block;margin:4px 0">🕒 <b>Geplant für ${zeitPunkt(s.geplant_fuer)}</b> an ${s.anzahl} Redaktionen aus dem Pool. Verschickt wird der Stand, der dann gespeichert ist.
+        <span style="display:inline-flex;gap:6px;flex-wrap:wrap;margin-top:6px"><input type="datetime-local" data-v-zeit="${s.id}" value="${lokalWert(s.geplant_fuer)}"> <button data-v-verschieben="${s.id}">Verschieben</button> <button data-v-aufheben="${s.id}">Planung aufheben</button></span> <span class="klein" data-v-status="${s.id}"></span></div>`
+      : `<div class="klein" style="margin:2px 0">${s.status === 'versendet' ? '✓' : s.status === 'laeuft' ? '…' : '⚠'} ${zeit(s.geplant_fuer || s.zeit)}${s.geplant_fuer ? ' (geplant)' : ''} an ${s.einzeln ? 'einzelne Adresse(n)' : s.verteiler ? '„' + esc(s.verteiler.name) + '“' : 'Auswahl aus dem Pool'}: ${s.gesendet} von ${s.anzahl} verschickt${s.fehler ? `, <span class="fehler">${s.fehler} fehlgeschlagen</span>` : ''}${s.status === 'laeuft' && s.geplant_fuer ? ' – wird gerade automatisch verschickt' : s.status === 'laeuft' ? ` <button data-versand-weiter="${s.id}">Fortsetzen</button>` : ''}${s.hinweis && s.status === 'fehler' ? `<br><span class="fehler">${esc(s.hinweis)}</span>` : ''}</div>`).join('')}
     ${!offen.postfach ? '<p class="klein">Zuerst unter Einstellungen → Versand das Postfach der Einheit eintragen.</p>'
       : `<div id="ePool" class="klein" style="margin:6px 0">KI sucht die passenden Redaktionen aus dem Pool …</div>
       ${offen.signaturen.length > 1 ? `<p class="klein" style="margin:4px 0">Signatur: <select id="eSignatur">${offen.signaturen.map((s) => `<option value="${s.id}" ${s.standard ? 'selected' : ''}>${esc(s.bezeichnung)}</option>`).join('')}</select></p>` : ''}
-      <p style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0"><button id="eTestmail">Testmail an ${esc(offen.postfach.email)}</button> <button class="primar" id="eSenden" ${sendeSperre ? `disabled title="${sendeSperre}"` : ''}>Jetzt versenden</button><span id="eSendeSperre" hidden>${sendeSperre ? 1 : ''}</span>${sendeSperre ? ` <span class="klein fehler" style="align-self:center">${sendeSperre}</span>` : ''} <span id="eVersandStatus" class="klein" style="align-self:center"></span></p>
+      <p style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0"><button id="eTestmail">Testmail an ${esc(offen.postfach.email)}</button> <button class="primar" id="eSenden" ${sendeSperre || geplantOffen ? `disabled title="${sendeSperre || 'Es ist schon ein Versand geplant'}"` : ''}>Jetzt versenden</button> <button id="eSpaeter" ${sendeSperre || geplantOffen ? 'disabled' : ''} title="Zeitpunkt wählen, dann geht die Aussendung automatisch raus">🕒 Später versenden</button><span id="eSendeSperre" hidden>${sendeSperre ? 1 : ''}</span>${sendeSperre ? ` <span class="klein fehler" style="align-self:center">${sendeSperre}</span>` : ''} <span id="eVersandStatus" class="klein" style="align-self:center"></span></p>
+      <p id="ePlanBox" style="display:none;gap:6px;flex-wrap:wrap;align-items:center;margin:4px 0"><input type="datetime-local" id="eZeit" value="${lokalWert(morgenNeun())}"> <button class="primar" id="ePlanen">Versand planen</button> <span class="klein">Geht zur gewählten Zeit an die ausgewählten Redaktionen. Bis dahin kannst du verschieben oder aufheben.</span></p>
       ${offen.vorlageText ? '' : '<p class="klein fehler" style="margin:0 0 4px">Es fehlt noch der Begleittext für die Mail. Bitte unter Einstellungen → Mailvorlage eintragen.</p>'}
       <p class="klein" style="margin:0">Aufbau jeder Mail: Anrede, Begleittext (für alle gleich), Aussendung${offen.fotos.length ? ', Foto-Links' : ''}, Grußformel, Signatur${offen.fotos.length ? '; ' + offen.fotos.length + ' Foto(s) im Anhang' : ''}. Verschickt von ${esc(offen.postfach.email)}${offen.vertreten ? ' (Postfach der betreuenden Ebene – Stellvertretung)' : ''}. Ungespeicherte Änderungen bitte vorher speichern.</p>
 `}
@@ -1418,6 +1430,35 @@ $('entwurf').addEventListener('click', async (e) => {
     catch (x) { $('eVersandStatus').innerHTML = '<span class="fehler">' + esc(x.message) + '</span>'; }
     t.disabled = false; return;
   }
+  if (t.id === 'eSpaeter') { const box = $('ePlanBox'); box.style.display = box.style.display === 'none' ? 'flex' : 'none'; return; }
+  if (t.id === 'ePlanen') {
+    const wann = new Date($('eZeit').value);
+    if (isNaN(wann)) { $('eVersandStatus').textContent = 'Bitte Datum und Uhrzeit wählen.'; return; }
+    if (wann.getTime() < Date.now() + 5 * 60e3) { $('eVersandStatus').textContent = 'Der Zeitpunkt muss mindestens 5 Minuten in der Zukunft liegen. Für sofort: „Jetzt versenden“.'; return; }
+    const pool = poolAuswahl();
+    if (!pool.length) { $('eVersandStatus').textContent = 'Bitte Empfänger auswählen.'; return; }
+    if (!confirm(`„${$('eTitel').value}“ am ${zeitPunkt(wann)} automatisch an ${pool.length} Redaktionen verschicken, von ${offen.postfach.email}?\n\nVerschickt wird der Text, der dann gespeichert ist. Bis dahin kannst du verschieben oder die Planung aufheben.`)) return;
+    t.disabled = true; $('eVersandStatus').textContent = 'Plant den Versand …';
+    try {
+      await versandAufruf({ aktion: 'pool_starten', variante_id: offen.v.id, kontakt_ids: pool, signatur_id: $('eSignatur')?.value || null, geplant_fuer: wann.toISOString() });
+      await oeffnen(offen.a.id); plan($('einheit').value);
+      if ($('eVersandStatus')) $('eVersandStatus').innerHTML = '✓ Geplant für ' + esc(zeitPunkt(wann)) + '.';
+    } catch (x) { $('eVersandStatus').innerHTML = '<span class="fehler">' + esc(x.message) + '</span>'; t.disabled = false; }
+    return;
+  }
+  if (t.dataset.vVerschieben || t.dataset.vAufheben) {
+    const id = t.dataset.vVerschieben || t.dataset.vAufheben, st = document.querySelector(`[data-v-status="${id}"]`);
+    let wann = null;
+    if (t.dataset.vVerschieben) {
+      wann = new Date(document.querySelector(`[data-v-zeit="${id}"]`).value);
+      if (isNaN(wann)) { st.textContent = 'Bitte Datum und Uhrzeit wählen.'; return; }
+    } else if (!confirm('Planung aufheben? Die Aussendung geht dann nicht automatisch raus.')) return;
+    t.disabled = true;
+    const { error } = await sb.rpc('versand_planung_aendern', { p_versand: id, p_zeit: wann ? wann.toISOString() : null });
+    if (error) { st.innerHTML = '<span class="fehler">' + esc(error.message) + '</span>'; t.disabled = false; return; }
+    await oeffnen(offen.a.id); plan($('einheit').value);
+    return;
+  }
   if (t.id === 'eSenden' || t.dataset.versandWeiter) {
     let ids;
     if (t.id === 'eSenden') {
@@ -1431,7 +1472,7 @@ $('entwurf').addEventListener('click', async (e) => {
         catch (x) { $('eVersandStatus').innerHTML = '<span class="fehler">' + esc(x.message) + '</span>'; t.disabled = false; return; }
       } else { $('eVersandStatus').textContent = 'Bitte Empfänger auswählen.'; return;
       }
-    } else ids = offen.versaende.filter((s) => s.status === 'laeuft').map((s) => s.id);
+    } else ids = offen.versaende.filter((s) => s.status === 'laeuft' && !s.geplant_fuer).map((s) => s.id);
     try {
       let r;
       do {
