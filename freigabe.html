@@ -60,7 +60,7 @@
   </div>
 </main>
 <script type="module">
-import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
+import { createClient } from './lib/supabase.js';
 const SB_URL = 'https://jxigkyyfuruwzljybvcy.supabase.co';
 const sb = createClient(SB_URL, 'sb_publishable_eaeAJIQ0zhpZtiVWSPRJ5A_qhAo0T5b');
 const $ = (id) => document.getElementById(id);
@@ -221,5 +221,6 @@ $('senden').addEventListener('click', async () => {
 });
 laden();
 </script>
+<p style="text-align:center;font-size:12px;color:#888;margin:18px 0 0;font-family:Arial,sans-serif"><a href="impressum.html" style="color:#888">Impressum</a> · <a href="datenschutz.html" style="color:#888">Datenschutz</a></p>
 </body>
 </html>
