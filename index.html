@@ -3,7 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>KPÖ Presse-Radar</title>
+<title>KPÖ Presse</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-20 -60 457 273'%3E%3Crect x='-20' y='-60' width='457' height='273' rx='40' fill='%23D00000'/%3E%3Cpath fill='white' d='M334.72 18.0078C339.02 16.9338 344.31 15.9859 344.28 16.2949C344.276 16.3855 342.747 24.1797 340.88 33.623L337.49 50.8145L336.08 51.6611C327.38 56.9001 321.95 65.5058 318.4 79.7148C315.84 89.9275 315.15 98.9022 316.45 105.162C317.65 110.992 320.89 115.333 325.91 117.843C333.25 121.523 345.11 120.812 353.1 116.232C360.11 112.212 364.7 106.092 368.39 95.8223C370.45 90.0363 372.3 82.2703 373.18 75.5684C373.52 72.9994 373.57 66.3324 373.28 64.4609C372.54 60.0019 371.2 56.8455 368.87 54.1045C368.12 53.2285 367.85 52.8066 367.95 52.6436C368.051 52.5122 369.65 44.3626 371.59 34.5283C373.51 24.6924 375.13 16.6132 375.16 16.5752C375.167 16.5366 376.084 16.6794 377.11 16.8906C389.99 19.5127 399.64 24.9231 406.28 33.249C415.38 44.6499 418.13 60.2596 414.54 80.1143C412.78 89.8313 409.86 99.3327 406.17 107.303C397.19 126.703 380.74 141.342 360.58 147.902C350.85 151.062 339.24 152.482 327.021 151.992H327.01C313.29 151.452 302.73 148.823 294.39 143.883C289.13 140.763 283.89 135.493 280.56 129.973C276.94 123.953 274.75 117.512 273.78 109.982C273.39 106.912 273.39 97.933 273.78 94.4209C275.64 77.9279 280.53 63.2715 288.12 51.3965C291.25 46.4966 294.35 42.6544 298.6 38.3984C308.71 28.2785 320.69 21.5178 334.72 18.0078ZM250.14 17.7998C258.15 18.9168 263.48 20.6738 267.96 23.6768C274.28 27.9167 277.92 33.8584 279.31 42.2441C279.72 44.688 279.72 51.371 279.31 54.3691C277.43 68.3121 272.05 79.6989 263.38 88.0889C255.34 95.8758 245.29 100.546 232.64 102.396C227.54 103.135 225.75 103.225 213.04 103.325L200.93 103.426L191.36 149.976L145.75 149.775V149.763L172.89 17.4424L250.14 17.7998ZM169.574 17.6445L109.994 68.5293L142.904 149.614L143.004 149.965H87.3691L71.9043 100.564L52.2607 117.185L45.3223 149.854L0 149.965L27.1104 17.7227L72.3877 17.5742L63.8379 59.6426L108.844 17.4492L169.574 17.6445ZM209.35 46.2646L203.64 74.1875L210.27 74.3965L218.52 74.2354L218.53 74.2334C225.9 73.5014 230.61 71.3318 233.95 67.1309C237.18 63.0729 238.34 56.9977 236.69 52.8047C235.47 49.6808 233.49 47.9506 229.98 46.9336C227.021 46.0756 226.41 46.0289 217.61 45.9619L209.45 45.9014L209.35 46.2646ZM375.408 0L365.851 49.3076H340.957L350.515 0H375.408Z'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
   :root { --rot:#B5121B; --rot-d:#8A1419; --tx:#1C1B19; --mt:#5E5B53; --ln:#E7E5E0; --ln2:#F0EEE9; --bg:#F7F6F3; --ok:#1F5A2C; --okbg:#E3F0E6; --gb:#FFF6DD; --gt:#6B4E00; --r:12px; }
@@ -20,7 +21,9 @@
   a { color:#1D4673; }
   /* Kopfzeile: eine Zeile, Navigation in der Mitte, Einheit und Menü rechts */
   header { position:sticky; top:0; z-index:20; background:#fff; border-bottom:1px solid var(--ln); padding:10px 24px; display:flex; gap:20px; align-items:center; }
-  .logo { font-weight:700; font-size:16px; color:var(--rot); text-decoration:none; white-space:nowrap; }
+  .logo { display:flex; flex-direction:column; align-items:flex-start; gap:3px; color:#D00000; text-decoration:none; white-space:nowrap; line-height:1; }
+  .logo-kpoe { display:block; height:22px; width:auto; }
+  .logo-titel { font-size:10px; font-weight:700; letter-spacing:.32em; color:var(--tx); padding-left:1px; }
   #hauptnav { display:flex; gap:2px; }
   #hauptnav button { border:none; background:none; padding:8px 12px; border-radius:8px; font-size:14px; color:var(--tx); display:flex; gap:6px; align-items:center; }
   #hauptnav button svg { width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:1.8; display:none; }
@@ -91,7 +94,7 @@
   /* Handy: Navigation unten, eine Spalte */
   @media (max-width: 760px) {
     header { padding:8px 12px; gap:8px; flex-wrap:nowrap; }
-    .logo { font-size:14px; }
+    .logo-kpoe { height:18px; } .logo-titel { font-size:8px; }
     #einheit { max-width:44vw; min-width:0; font-size:13px; padding:6px 8px; }
     .menu > summary { width:34px; height:34px; }
     .lang { display:none; } .kurz { display:inline; }
@@ -136,7 +139,7 @@
 </head>
 <body>
 <div id="login" class="karte" hidden>
-  <h2 style="margin-top:0">KPÖ Presse-Radar</h2>
+  <div class="logo" style="margin-bottom:14px"><svg class="logo-kpoe" viewBox="0 0 417 153" role="img" aria-label="KPÖ"><path fill="currentColor" d="M334.72 18.0078C339.02 16.9338 344.31 15.9859 344.28 16.2949C344.276 16.3855 342.747 24.1797 340.88 33.623L337.49 50.8145L336.08 51.6611C327.38 56.9001 321.95 65.5058 318.4 79.7148C315.84 89.9275 315.15 98.9022 316.45 105.162C317.65 110.992 320.89 115.333 325.91 117.843C333.25 121.523 345.11 120.812 353.1 116.232C360.11 112.212 364.7 106.092 368.39 95.8223C370.45 90.0363 372.3 82.2703 373.18 75.5684C373.52 72.9994 373.57 66.3324 373.28 64.4609C372.54 60.0019 371.2 56.8455 368.87 54.1045C368.12 53.2285 367.85 52.8066 367.95 52.6436C368.051 52.5122 369.65 44.3626 371.59 34.5283C373.51 24.6924 375.13 16.6132 375.16 16.5752C375.167 16.5366 376.084 16.6794 377.11 16.8906C389.99 19.5127 399.64 24.9231 406.28 33.249C415.38 44.6499 418.13 60.2596 414.54 80.1143C412.78 89.8313 409.86 99.3327 406.17 107.303C397.19 126.703 380.74 141.342 360.58 147.902C350.85 151.062 339.24 152.482 327.021 151.992H327.01C313.29 151.452 302.73 148.823 294.39 143.883C289.13 140.763 283.89 135.493 280.56 129.973C276.94 123.953 274.75 117.512 273.78 109.982C273.39 106.912 273.39 97.933 273.78 94.4209C275.64 77.9279 280.53 63.2715 288.12 51.3965C291.25 46.4966 294.35 42.6544 298.6 38.3984C308.71 28.2785 320.69 21.5178 334.72 18.0078ZM250.14 17.7998C258.15 18.9168 263.48 20.6738 267.96 23.6768C274.28 27.9167 277.92 33.8584 279.31 42.2441C279.72 44.688 279.72 51.371 279.31 54.3691C277.43 68.3121 272.05 79.6989 263.38 88.0889C255.34 95.8758 245.29 100.546 232.64 102.396C227.54 103.135 225.75 103.225 213.04 103.325L200.93 103.426L191.36 149.976L145.75 149.775V149.763L172.89 17.4424L250.14 17.7998ZM169.574 17.6445L109.994 68.5293L142.904 149.614L143.004 149.965H87.3691L71.9043 100.564L52.2607 117.185L45.3223 149.854L0 149.965L27.1104 17.7227L72.3877 17.5742L63.8379 59.6426L108.844 17.4492L169.574 17.6445ZM209.35 46.2646L203.64 74.1875L210.27 74.3965L218.52 74.2354L218.53 74.2334C225.9 73.5014 230.61 71.3318 233.95 67.1309C237.18 63.0729 238.34 56.9977 236.69 52.8047C235.47 49.6808 233.49 47.9506 229.98 46.9336C227.021 46.0756 226.41 46.0289 217.61 45.9619L209.45 45.9014L209.35 46.2646ZM375.408 0L365.851 49.3076H340.957L350.515 0H375.408Z"/></svg><span class="logo-titel">PRESSE</span></div>
   <form id="loginForm">
     <label>E-Mail<input id="mail" type="email" autocomplete="username" required></label>
     <label>Passwort<input id="pw" type="password" autocomplete="current-password" required></label>
@@ -166,7 +169,7 @@
 
 <div id="app" hidden>
   <header>
-    <a href="./" id="logoStart" class="logo" title="Zur Startseite">KPÖ Presse-Radar</a>
+    <a href="./" id="logoStart" class="logo" title="Zur Startseite"><svg class="logo-kpoe" viewBox="0 0 417 153" role="img" aria-label="KPÖ"><path fill="currentColor" d="M334.72 18.0078C339.02 16.9338 344.31 15.9859 344.28 16.2949C344.276 16.3855 342.747 24.1797 340.88 33.623L337.49 50.8145L336.08 51.6611C327.38 56.9001 321.95 65.5058 318.4 79.7148C315.84 89.9275 315.15 98.9022 316.45 105.162C317.65 110.992 320.89 115.333 325.91 117.843C333.25 121.523 345.11 120.812 353.1 116.232C360.11 112.212 364.7 106.092 368.39 95.8223C370.45 90.0363 372.3 82.2703 373.18 75.5684C373.52 72.9994 373.57 66.3324 373.28 64.4609C372.54 60.0019 371.2 56.8455 368.87 54.1045C368.12 53.2285 367.85 52.8066 367.95 52.6436C368.051 52.5122 369.65 44.3626 371.59 34.5283C373.51 24.6924 375.13 16.6132 375.16 16.5752C375.167 16.5366 376.084 16.6794 377.11 16.8906C389.99 19.5127 399.64 24.9231 406.28 33.249C415.38 44.6499 418.13 60.2596 414.54 80.1143C412.78 89.8313 409.86 99.3327 406.17 107.303C397.19 126.703 380.74 141.342 360.58 147.902C350.85 151.062 339.24 152.482 327.021 151.992H327.01C313.29 151.452 302.73 148.823 294.39 143.883C289.13 140.763 283.89 135.493 280.56 129.973C276.94 123.953 274.75 117.512 273.78 109.982C273.39 106.912 273.39 97.933 273.78 94.4209C275.64 77.9279 280.53 63.2715 288.12 51.3965C291.25 46.4966 294.35 42.6544 298.6 38.3984C308.71 28.2785 320.69 21.5178 334.72 18.0078ZM250.14 17.7998C258.15 18.9168 263.48 20.6738 267.96 23.6768C274.28 27.9167 277.92 33.8584 279.31 42.2441C279.72 44.688 279.72 51.371 279.31 54.3691C277.43 68.3121 272.05 79.6989 263.38 88.0889C255.34 95.8758 245.29 100.546 232.64 102.396C227.54 103.135 225.75 103.225 213.04 103.325L200.93 103.426L191.36 149.976L145.75 149.775V149.763L172.89 17.4424L250.14 17.7998ZM169.574 17.6445L109.994 68.5293L142.904 149.614L143.004 149.965H87.3691L71.9043 100.564L52.2607 117.185L45.3223 149.854L0 149.965L27.1104 17.7227L72.3877 17.5742L63.8379 59.6426L108.844 17.4492L169.574 17.6445ZM209.35 46.2646L203.64 74.1875L210.27 74.3965L218.52 74.2354L218.53 74.2334C225.9 73.5014 230.61 71.3318 233.95 67.1309C237.18 63.0729 238.34 56.9977 236.69 52.8047C235.47 49.6808 233.49 47.9506 229.98 46.9336C227.021 46.0756 226.41 46.0289 217.61 45.9619L209.45 45.9014L209.35 46.2646ZM375.408 0L365.851 49.3076H340.957L350.515 0H375.408Z"/></svg><span class="logo-titel">PRESSE</span></a>
     <nav id="hauptnav" aria-label="Hauptnavigation">
       <button data-tab="heute" class="aktiv"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/></svg>Heute</button>
       <button data-tab="radar"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 12l5-3"/></svg>Radar</button>
@@ -404,7 +407,7 @@
         <h3 style="margin-top:0">System-Postfach (nur Super-Admin)</h3>
         <p class="klein" style="margin-top:0">Systemmails (neue Zugangsanträge, Freischaltungen) gehen über das Bund-Postfach. Fällt das aus, springt dieses Postfach ein – sonst nie das Postfach einer anderen Einheit.</p>
         <form id="formSystemPf" style="display:flex;gap:6px;flex-wrap:wrap">
-          <input id="spName" placeholder="Absendername, z. B. KPÖ Presse-Radar">
+          <input id="spName" placeholder="Absendername, z. B. KPÖ Presse">
           <input id="spMail" type="email" placeholder="tom.kessler@tommunicate.com" required>
           <input id="spPasswort" type="password" placeholder="Passwort" autocomplete="new-password">
           <input id="spHost" placeholder="Server (SMTP), z. B. smtp.office365.com" required>
@@ -2014,7 +2017,7 @@ async function systemPfLaden() {
 $('formSystemPf').addEventListener('submit', async (e) => {
   e.preventDefault(); $('spStatus').textContent = 'Speichert und meldet sich testweise an …';
   try {
-    const r = await versandAufruf({ org: BUND_ID, aktion: 'postfach', gebiet: 'system', absender_name: $('spName').value || 'KPÖ Presse-Radar', email: $('spMail').value,
+    const r = await versandAufruf({ org: BUND_ID, aktion: 'postfach', gebiet: 'system', absender_name: $('spName').value || 'KPÖ Presse', email: $('spMail').value,
       passwort: $('spPasswort').value || undefined, host: $('spHost').value, port: Number($('spPort').value) || 465, benutzer: $('spUser').value });
     $('spPasswort').value = '';
     if (!r.ok) { $('spStatus').innerHTML = '<span class="fehler">Gespeichert, aber die Anmeldung klappt nicht: ' + esc(r.fehler || '') + '</span>'; return; }
