@@ -1782,9 +1782,10 @@ function otsFelder() {
   const text = (m ? roh.slice(0, m.index) : roh).trim();
   const rueck = m ? roh.slice(m.index + m[0].length).trim() : (offen.postfach ? offen.postfach.absender_name + '\n' + offen.postfach.email : '');
   const erster = (text.split(/\n\s*\n/)[0] || '').replace(/\s+/g, ' ');
-  const utl = (offen.a.kernbotschaft || '').trim() || (erster.match(/^.{20,220}?[.!?](\s|$)/)?.[0] || '').trim();
+  const utl = (offen.a.kernbotschaft || '').trim() || (erster.match(/^.{10,220}?[.!?](\s|$)/)?.[0] || (erster.length <= 220 ? erster : '')).trim();
   const STOP = /^(gegen|statt|nicht|keine|mehr|endlich|fordert|kritisiert|warum|diese|dieser|unter|nach|durch|zwischen|wieder|schon|heute|jetzt)$/i;
-  const worte = [...new Set((titel.match(/[A-ZÄÖÜ][\wäöüß-]{4,}/g) || []).filter((w) => !STOP.test(w) && !/^KPÖ/.test(w)))].slice(0, 2);
+  const gross = (w) => w === w.toUpperCase() ? w.charAt(0) + w.slice(1).toLowerCase() : w;
+  const worte = [...new Set((titel.match(/[A-ZÄÖÜ][A-Za-zÄÖÜäöüß-]{4,}/g) || []).filter((w) => !STOP.test(w) && !/^KPÖ/i.test(w)).map(gross))].slice(0, 2);
   const stich = ['KPÖ', ...worte].join(' / ');
   return { stich, titel, utl, text, rueck };
 }
@@ -1796,7 +1797,7 @@ function otsBlock() {
     ${zeilen > 1 ? `<textarea id="ots_${k}" rows="${zeilen}" style="width:100%">${esc(wert)}</textarea>` : `<input id="ots_${k}" value="${esc(wert)}" style="width:100%">`}</div>`;
   return `<details style="margin-top:14px"><summary><b>Über OTS verschicken</b> <span class="klein">(APA-PR-Desk)</span></summary>
     <p class="klein" style="margin:6px 0">Die Felder sind aus der Aussendung vorbereitet. Im PR-Desk Feld für Feld einfügen, dort abschicken und danach hier die OTS-Nummer eintragen. Dann steht die Aussendung im Plan auf „versendet“ und zählt in den Zahlen als OTS.</p>
-    ${feld('stich', 'Stichwortzeile', f.stich, 1)}${feld('titel', 'Titel', f.titel, 1)}${feld('utl', 'Untertitel (Utl.)', f.utl, 2)}${feld('text', 'Text', f.text, 10)}${feld('rueck', 'Rückfragehinweis', f.rueck, 4)}
+    ${feld('stich', 'Stichwortzeile', f.stich, 1)}${feld('titel', 'Titel', f.titel, 1)}${feld('utl', 'Untertitel (Utl.)', f.utl, 2)}${feld('text', 'Text', f.text, 10)}${feld('rueck', 'Rückfragehinweis' + (f.rueck ? '' : ' – bitte ergänzen (Name, Funktion, Mail, Telefon)'), f.rueck, 4)}
     <p style="margin:8px 0"><a href="https://www.pr-desk.apa.at" target="_blank" rel="noopener">PR-Desk öffnen ↗</a></p>
     <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"><input id="otsNummer" placeholder="Link von ots.at oder Nummer, z. B. OTS0123" style="min-width:300px;flex:1"> <button class="primar" id="otsSpeichern">Als über OTS verschickt eintragen</button> <span id="otsStatus" class="klein"></span></div>
   </details>`;
