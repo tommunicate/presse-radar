@@ -7,7 +7,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-20 -60 457 273'%3E%3Crect x='-20' y='-60' width='457' height='273' rx='40' fill='%23D00000'/%3E%3Cpath fill='white' d='M334.72 18.0078C339.02 16.9338 344.31 15.9859 344.28 16.2949C344.276 16.3855 342.747 24.1797 340.88 33.623L337.49 50.8145L336.08 51.6611C327.38 56.9001 321.95 65.5058 318.4 79.7148C315.84 89.9275 315.15 98.9022 316.45 105.162C317.65 110.992 320.89 115.333 325.91 117.843C333.25 121.523 345.11 120.812 353.1 116.232C360.11 112.212 364.7 106.092 368.39 95.8223C370.45 90.0363 372.3 82.2703 373.18 75.5684C373.52 72.9994 373.57 66.3324 373.28 64.4609C372.54 60.0019 371.2 56.8455 368.87 54.1045C368.12 53.2285 367.85 52.8066 367.95 52.6436C368.051 52.5122 369.65 44.3626 371.59 34.5283C373.51 24.6924 375.13 16.6132 375.16 16.5752C375.167 16.5366 376.084 16.6794 377.11 16.8906C389.99 19.5127 399.64 24.9231 406.28 33.249C415.38 44.6499 418.13 60.2596 414.54 80.1143C412.78 89.8313 409.86 99.3327 406.17 107.303C397.19 126.703 380.74 141.342 360.58 147.902C350.85 151.062 339.24 152.482 327.021 151.992H327.01C313.29 151.452 302.73 148.823 294.39 143.883C289.13 140.763 283.89 135.493 280.56 129.973C276.94 123.953 274.75 117.512 273.78 109.982C273.39 106.912 273.39 97.933 273.78 94.4209C275.64 77.9279 280.53 63.2715 288.12 51.3965C291.25 46.4966 294.35 42.6544 298.6 38.3984C308.71 28.2785 320.69 21.5178 334.72 18.0078ZM250.14 17.7998C258.15 18.9168 263.48 20.6738 267.96 23.6768C274.28 27.9167 277.92 33.8584 279.31 42.2441C279.72 44.688 279.72 51.371 279.31 54.3691C277.43 68.3121 272.05 79.6989 263.38 88.0889C255.34 95.8758 245.29 100.546 232.64 102.396C227.54 103.135 225.75 103.225 213.04 103.325L200.93 103.426L191.36 149.976L145.75 149.775V149.763L172.89 17.4424L250.14 17.7998ZM169.574 17.6445L109.994 68.5293L142.904 149.614L143.004 149.965H87.3691L71.9043 100.564L52.2607 117.185L45.3223 149.854L0 149.965L27.1104 17.7227L72.3877 17.5742L63.8379 59.6426L108.844 17.4492L169.574 17.6445ZM209.35 46.2646L203.64 74.1875L210.27 74.3965L218.52 74.2354L218.53 74.2334C225.9 73.5014 230.61 71.3318 233.95 67.1309C237.18 63.0729 238.34 56.9977 236.69 52.8047C235.47 49.6808 233.49 47.9506 229.98 46.9336C227.021 46.0756 226.41 46.0289 217.61 45.9619L209.45 45.9014L209.35 46.2646ZM375.408 0L365.851 49.3076H340.957L350.515 0H375.408Z'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
-  :root { --rot:#B5121B; --rot-d:#8A1419; --tx:#1C1B19; --mt:#5E5B53; --ln:#E7E5E0; --ln2:#F0EEE9; --bg:#F7F6F3; --ok:#1F5A2C; --okbg:#E3F0E6; --gb:#FFF6DD; --gt:#6B4E00; --r:12px; }
+  :root { --rot:#D00000; --rot-d:#A30000; --tx:#1C1B19; --mt:#5E5B53; --ln:#E7E5E0; --ln2:#F0EEE9; --bg:#F7F6F3; --ok:#1F5A2C; --okbg:#E3F0E6; --gb:#FFF6DD; --gt:#6B4E00; --r:12px; }
   * { box-sizing: border-box; }
   body { margin:0; font: 15px/1.55 Inter, system-ui, -apple-system, "Segoe UI", sans-serif; color:var(--tx); background:var(--bg); -webkit-font-smoothing:antialiased; }
   select, input, button, textarea { font:inherit; color:inherit; }
@@ -328,7 +328,20 @@
     </section>
     <section id="tab-einstellungen" hidden>
       <h1 class="seitentitel">Einstellungen</h1>
-      <p class="untertitel">Für die gewählte Einheit: Versand, Mailvorlage, Fotos, Zitate und Quellen.</p>
+      <p class="untertitel">Für die gewählte Einheit: Zitate, Versand, Mailvorlage, Fotos und Quellen.</p>
+      <div class="karte">
+        <h3 style="margin-top:0">Wer wird zitiert?</h3>
+        <p class="klein" style="margin-top:0">Die Standardperson wird zuerst zitiert. Zitate sind immer Vorschläge und brauchen im Entwurf ein „Zitat freigegeben: Ja“.</p>
+        <div id="zgListe"></div>
+        <form id="formZg" class="zeile" style="justify-content:flex-start;margin-top:10px">
+          <input id="zgVor" placeholder="Vorname" required> <input id="zgNach" placeholder="Nachname" required> <input id="zgFunk" placeholder="Funktion, z. B. Bezirksrat" required style="min-width:220px">
+          <select id="zgGebiet"></select>
+          <label class="klein"><input type="checkbox" id="zgStd"> Standard</label>
+          <button class="primar" type="submit">Hinzufügen</button>
+        </form>
+        <div id="zgStatus" class="klein"></div>
+      </div>
+      <div class="karte klein"><b>Rückfragehinweis:</b> kommt automatisch aus der Standard-Signatur (Funktion, Name, Mail, Telefon) – bei GOs pro Bezirk. Ändern unter „Mailvorlage“ → Signatur.</div>
       <div class="karte">
         <h3 style="margin-top:0">Versand</h3>
         <p id="pfGebietZeile" class="zeile" style="justify-content:flex-start;gap:8px" hidden><b>Einstellungen für:</b> <select id="pfGebiet"></select> <span class="klein">Jeder Bezirk hat eigenes Postfach, eigene Mailvorlage und Signatur.</span></p>
@@ -426,7 +439,6 @@
         <p class="klein" style="margin:0 0 6px">Nur für Ausnahmen (z. B. Listen mit eigenem Namen wie „Liste Schuh“).</p>
         <div id="svFrei" style="columns:2"></div>
       </div>
-      <div class="karte klein"><b>Rückfragehinweis:</b> kommt automatisch aus der Standard-Signatur (Funktion, Name, Mail, Telefon) – bei GOs pro Bezirk. Ändern unter „Mailvorlage“ → Signatur.</div>
       <form id="formStil" class="karte" hidden>
         <h3 style="margin-top:0">Kampagne (nur Bund, optional)</h3>
         <p class="klein" style="margin-top:0">Das KPÖ-Wording ist für alle fest eingebaut. Hier nur eintragen, wenn gerade eine Kampagne oder ein Themenmonat läuft: Der Slogan kommt dann in jeder Aussendung aller Ebenen vor. Sonst leer lassen.</p>
@@ -434,18 +446,6 @@
         <label>Einheitlicher Schlussabsatz (optional)<br><textarea id="sSchluss" rows="2"></textarea></label>
         <p style="margin:10px 0 0"><button class="primar" type="submit">Speichern</button> <span id="stilStatus" class="klein"></span></p>
       </form>
-      <div class="karte">
-        <h3 style="margin-top:0">Wer wird zitiert?</h3>
-        <p class="klein" style="margin-top:0">Die Standardperson wird zuerst zitiert. Zitate sind immer Vorschläge und brauchen im Entwurf ein „Zitat freigegeben: Ja“.</p>
-        <div id="zgListe"></div>
-        <form id="formZg" class="zeile" style="justify-content:flex-start;margin-top:10px">
-          <input id="zgVor" placeholder="Vorname" required> <input id="zgNach" placeholder="Nachname" required> <input id="zgFunk" placeholder="Funktion, z. B. Bezirksrat" required style="min-width:220px">
-          <select id="zgGebiet"></select>
-          <label class="klein"><input type="checkbox" id="zgStd"> Standard</label>
-          <button class="primar" type="submit">Hinzufügen</button>
-        </form>
-        <div id="zgStatus" class="klein"></div>
-      </div>
       <div class="karte">
         <div class="zeile"><h3 style="margin:0">Quellen</h3><button id="quellenPruefen" hidden>Alle Quellen prüfen</button></div>
         <p class="klein" id="quellenHinweis">Diese Medien liest der Radar für diese Einheit. Was der Bund oder das Land einträgt, gilt auch für die Einheiten darunter.</p>
@@ -1167,7 +1167,7 @@ $('eigSpeichern').addEventListener('click', async () => {
 let offen = null;   // { a, v, fassungen, zitate, gezeigt }
 async function oeffnen(aussendungId, hinweise) {
   tabZeigen('entwuerfe');
-  const { data: a } = await sb.from('aussendung').select('id,titel,status,doc_url,vorlage_von').eq('id', aussendungId).single();
+  const { data: a } = await sb.from('aussendung').select('id,titel,status,doc_url,vorlage_von,kernbotschaft,ots_nummer,ots_url,ots_am').eq('id', aussendungId).single();
   const { data: vs } = await sb.from('variante').select('id,text,gebiet_code').eq('aussendung_id', aussendungId).order('gebiet_code', { ascending: true, nullsFirst: true });
   if (!a || !vs || !vs.length) { $('entwurfStatus').textContent = 'Entwurf nicht gefunden.'; return; }
   const gewaehlt = typeof hinweise === 'object' && hinweise && hinweise.variante ? hinweise.variante : (offen && offen.a.id === aussendungId ? offen.v.id : null);
@@ -1302,6 +1302,7 @@ function zeichneEntwurf() {
           <button class="primar" id="eEinzelSenden" ${sendeSperre ? `disabled title="${sendeSperre}"` : ''}>Jetzt an diese Adresse schicken</button> <span id="eEinzelStatus" class="klein"></span>
         </div>
       </details>` : ''}` : ''}
+    ${istNeueste && ['bund', 'land'].includes(einheiten.find((x) => x.id === $('einheit').value)?.ebene) ? otsBlock() : ''}
     ${offen.weitergabe || offen.vstatus.length ? ebenenWeitergabe() : ''}
     ${gesperrt ? '' : `<h4 style="margin:14px 0 6px">Neu schreiben lassen</h4>
     <div class="zeile"><input id="eWunsch" placeholder="Was soll anders werden? z. B. kürzer, schärfer gegen die Stadtregierung, anderes Zitat" style="flex:1;min-width:260px">
@@ -1429,6 +1430,19 @@ $('entwurf').addEventListener('click', async (e) => {
     try { const r = await versandAufruf({ aktion: 'test', variante_id: offen.v.id, verteiler_ids: wahlT, signatur_id: $('eSignatur')?.value || null }); $('eVersandStatus').innerHTML = 'Testmail von ' + esc(r.von) + ' an ' + esc(r.an) + ' verschickt' + (r.fotos ? ' (mit ' + r.fotos + ' Foto-Anhang)' : '') + '. Bitte im Postfach ansehen.' + (r.ohne_text ? ' <span class="fehler">Ohne Begleittext – bitte unter Einstellungen → Mailvorlage eintragen.</span>' : ''); }
     catch (x) { $('eVersandStatus').innerHTML = '<span class="fehler">' + esc(x.message) + '</span>'; }
     t.disabled = false; return;
+  }
+  if (t.dataset.otsKopieren) {
+    const el = $('ots_' + t.dataset.otsKopieren); if (!el) return;
+    try { await navigator.clipboard.writeText(el.value); } catch { el.select(); document.execCommand('copy'); }
+    const alt = t.textContent; t.textContent = '✓ Kopiert'; setTimeout(() => { t.textContent = alt; }, 1500); return;
+  }
+  if (t.id === 'otsSpeichern' || t.id === 'otsWeg') {
+    if (t.id === 'otsWeg') { if (!confirm('OTS-Eintrag zurücknehmen? Die Aussendung bleibt im Plan auf „versendet“.')) return; }
+    else if (!$('otsNummer').value.trim()) { $('otsStatus').textContent = 'Bitte den Link oder die OTS-Nummer einfügen.'; return; }
+    t.disabled = true;
+    const { error } = await sb.rpc('aussendung_ots_setzen', { p_aussendung: offen.a.id, p_eingabe: t.id === 'otsWeg' ? '' : $('otsNummer').value });
+    if (error) { if ($('otsStatus')) $('otsStatus').innerHTML = '<span class="fehler">' + esc(error.message) + '</span>'; else alert(error.message); t.disabled = false; return; }
+    await oeffnen(offen.a.id); plan($('einheit').value); return;
   }
   if (t.id === 'eSpaeter') { const box = $('ePlanBox'); box.style.display = box.style.display === 'none' ? 'flex' : 'none'; return; }
   if (t.id === 'ePlanen') {
@@ -1760,6 +1774,33 @@ document.addEventListener('click', async (e) => {
   else b.closest('.zeile')?.remove();
   plan($('einheit').value);
 });
+// OTS (nur Landes- und Bundesorganisationen): Felder für den APA-PR-Desk vorbereiten, danach die OTS-Nummer festhalten
+function otsFelder() {
+  const titel = ($('eTitel')?.value || offen.a.titel || '').trim();
+  const roh = ($('eText')?.value || offen.v.text || '').trim();
+  const m = roh.match(/\n?\s*R(ü|ue)ckfrage(hinweis|n)?\s*:?\s*\n?/i);
+  const text = (m ? roh.slice(0, m.index) : roh).trim();
+  const rueck = m ? roh.slice(m.index + m[0].length).trim() : (offen.postfach ? offen.postfach.absender_name + '\n' + offen.postfach.email : '');
+  const erster = (text.split(/\n\s*\n/)[0] || '').replace(/\s+/g, ' ');
+  const utl = (offen.a.kernbotschaft || '').trim() || (erster.match(/^.{20,220}?[.!?](\s|$)/)?.[0] || '').trim();
+  const STOP = /^(gegen|statt|nicht|keine|mehr|endlich|fordert|kritisiert|warum|diese|dieser|unter|nach|durch|zwischen|wieder|schon|heute|jetzt)$/i;
+  const worte = [...new Set((titel.match(/[A-ZÄÖÜ][\wäöüß-]{4,}/g) || []).filter((w) => !STOP.test(w) && !/^KPÖ/.test(w)))].slice(0, 2);
+  const stich = ['KPÖ', ...worte].join(' / ');
+  return { stich, titel, utl, text, rueck };
+}
+function otsBlock() {
+  const a = offen.a;
+  if (a.ots_nummer) return `<h4 style="margin:14px 0 6px">OTS</h4><p class="klein" style="margin:0">✓ Über OTS verschickt: <b>${esc(a.ots_nummer)}</b>${a.ots_am ? ' · ' + zeit(a.ots_am) : ''}${a.ots_url ? ` · <a href="${esc(a.ots_url)}" target="_blank" rel="noopener">auf ots.at ansehen ↗</a>` : ''} · <a href="#" id="otsWeg">Eintrag zurücknehmen</a></p>`;
+  const f = otsFelder();
+  const feld = (k, name, wert, zeilen) => `<div style="margin:6px 0"><div class="zeile"><b class="klein">${name}</b><button data-ots-kopieren="${k}">Kopieren</button></div>
+    ${zeilen > 1 ? `<textarea id="ots_${k}" rows="${zeilen}" style="width:100%">${esc(wert)}</textarea>` : `<input id="ots_${k}" value="${esc(wert)}" style="width:100%">`}</div>`;
+  return `<details style="margin-top:14px"><summary><b>Über OTS verschicken</b> <span class="klein">(APA-PR-Desk)</span></summary>
+    <p class="klein" style="margin:6px 0">Die Felder sind aus der Aussendung vorbereitet. Im PR-Desk Feld für Feld einfügen, dort abschicken und danach hier die OTS-Nummer eintragen. Dann steht die Aussendung im Plan auf „versendet“ und zählt in den Zahlen als OTS.</p>
+    ${feld('stich', 'Stichwortzeile', f.stich, 1)}${feld('titel', 'Titel', f.titel, 1)}${feld('utl', 'Untertitel (Utl.)', f.utl, 2)}${feld('text', 'Text', f.text, 10)}${feld('rueck', 'Rückfragehinweis', f.rueck, 4)}
+    <p style="margin:8px 0"><a href="https://www.pr-desk.apa.at" target="_blank" rel="noopener">PR-Desk öffnen ↗</a></p>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"><input id="otsNummer" placeholder="Link von ots.at oder Nummer, z. B. OTS0123" style="min-width:300px;flex:1"> <button class="primar" id="otsSpeichern">Als über OTS verschickt eintragen</button> <span id="otsStatus" class="klein"></span></div>
+  </details>`;
+}
 async function versandAufruf(body) {
   const { data, error } = await sb.functions.invoke('versand', { body: { org: $('einheit').value, ...body } });
   if (error) { let text = error.message; try { text = (await error.context.json()).fehler; } catch {} throw new Error(text); }
@@ -1940,7 +1981,7 @@ async function zahlen(org) {
   const kachel = (zahl, text, warn) => `<div class="karte" style="margin:0;padding:12px 14px;flex:1;min-width:140px${warn ? ';border-color:#e0a800;background:#fffbea' : ''}"><div style="font-size:26px;font-weight:700">${zahl ?? 0}</div><div class="klein">${text}</div></div>`;
   const dt = (x) => x ? new Date(x).toLocaleDateString('de-AT', { day: 'numeric', month: 'numeric' }) : '–';
   const kacheln = `<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px">
-    ${kachel(s.versendet, 'Aussendungen versendet')}${kachel(s.in_arbeit, 'in Arbeit')}${kachel(s.echo, 'Medienecho bestätigt' + (s.echo_offen ? ` · <a href="#" data-geh="plan">${s.echo_offen} offen</a>` : ''), s.echo_offen > 0)}
+    ${kachel(s.versendet, 'Aussendungen versendet' + (s.ots ? ` · davon ${s.ots} über OTS` : ''))}${kachel(s.in_arbeit, 'in Arbeit')}${kachel(s.echo, 'Medienecho bestätigt' + (s.echo_offen ? ` · <a href="#" data-geh="plan">${s.echo_offen} offen</a>` : ''), s.echo_offen > 0)}
     ${kachel(s.zugestellt, 'Mails zugestellt' + (s.fehler ? ` · <b>${s.fehler} unzustellbar</b>` : ''), s.fehler > 0)}${kachel(s.website_offen, 'versendet, aber noch nicht auf der Website', s.website_offen > 0)}
     ${kachel(`${s.leute_aktiv ?? 0}/${s.leute ?? 0}`, 'Leute aktiv / mit Zugang')}</div>`;
   // Tabelle pro Einheit: leere Einheiten (keine Leute, nichts passiert) nur auf Wunsch
