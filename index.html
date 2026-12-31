@@ -707,7 +707,7 @@ async function plan(org) {
   const [p, t, me, po] = await Promise.all([
     sb.from('plan_eintrag').select('id,datum,titel,art,status,automatisch,termin_id,aussendung_id,medienecho,website_am,aussendung:aussendung_id(website_am)').eq('organisation_id', org).neq('status', 'verworfen').or(`datum.gte.${von},datum.is.null,and(status.eq.versendet,datum.gte.${von21})`).order('datum', { ascending: true, nullsFirst: true }).limit(200),
     sb.from('termin').select('id,beginn,ganztags,titel,ort,art,presserelevant,quelle,aussendung_id').eq('organisation_id', org).gte('beginn', von).order('beginn').limit(200),
-    sb.from('medienecho').select('id,plan_eintrag_id,url,medium,titel,datum,herkunft,status').eq('organisation_id', org).neq('status', 'abgelehnt').order('datum', { ascending: false }),
+    sb.from('medienecho').select('id,plan_eintrag_id,url,medium,titel,datum,herkunft,status,grund').eq('organisation_id', org).neq('status', 'abgelehnt').order('datum', { ascending: false }),
     sb.rpc('plan_oben', { p_org: org })
   ]);
   // Was die Ebenen darüber vorhaben (nur lesen)
@@ -782,7 +782,7 @@ function echoZeigen(id) {
   const best = liste.filter((m) => m.status === 'bestaetigt'), vor = liste.filter((m) => m.status === 'vorschlag');
   box.innerHTML = `<div style="border-top:1px solid var(--ln);margin-top:10px;padding-top:10px">
     ${best.length ? best.map((m) => `<div>✓ ${link(m)}${m.titel ? ' <span class="klein">· ' + esc(m.titel) + '</span>' : ''} <a href="#" class="klein" data-echo-weg="${m.id}">entfernen</a></div>`).join('') : '<div class="klein">Noch kein Beitrag bestätigt.</div>'}
-    ${vor.length ? '<div style="margin-top:8px"><b>Vorschläge aus dem Radar</b> <span class="klein">(nur zählen, wenn das Medium über diese Aussendung und unsere Einheit berichtet)</span></div>' + vor.map((m) => `<div style="margin:4px 0">${link(m)} <span class="klein">· ${esc(m.titel || '')}</span> <button data-echo-ja="${m.id}">Zählt</button> <button data-echo-nein="${m.id}">Zählt nicht</button></div>`).join('') : ''}
+    ${vor.length ? '<div style="margin-top:8px"><b>Vorschläge aus dem Radar</b> <span class="klein">(nur zählen, wenn das Medium über diese Aussendung und unsere Einheit berichtet)</span></div>' + vor.map((m) => `<div style="margin:4px 0">${link(m)} <span class="klein">· ${esc(m.titel || '')}${m.grund ? ` <span title="${esc(m.grund)}" style="cursor:help">ⓘ</span>` : ''}</span> <button data-echo-ja="${m.id}">Zählt</button> <button data-echo-nein="${m.id}">Zählt nicht</button></div>`).join('') : ''}
     <form data-echo-form="${id}" class="zeile" style="justify-content:flex-start;margin-top:8px">
       <input name="medium" placeholder="Medium, z. B. Radio Wien" required> <input name="url" type="url" placeholder="Link (bei Radio/TV/Print leer lassen)" style="min-width:260px">
       <button type="submit">Fund eintragen</button>
@@ -1890,7 +1890,7 @@ async function zahlen(org) {
   if (!adminOrgs.has(org)) { box.innerHTML = '<div class="karte leise">Zahlen sehen nur Admins dieser Einheit. Wähle oben eine Einheit, in der du Admin bist.</div>'; return; }
   box.innerHTML = '<div class="leer">Lädt …</div>';
   const tage = Number($('zlTage').value) || 30;
-  const { data: d, error } = await sb.rpc('statistik', { p_org: org, p_tage: tage });
+  const [{ data: d, error }, { data: ec }] = await Promise.all([sb.rpc('statistik', { p_org: org, p_tage: tage }), sb.rpc('echo_uebersicht', { p_org: org, p_tage: tage })]);
   if ($('einheit').value !== org) return;
   if (error) { box.innerHTML = `<div class="karte fehler">${esc(error.message)}</div>`; return; }
   const s = d.summe || {}, E = d.einheiten || [], ich = E.find((x) => x.id === org) || E[0] || {};
@@ -1929,7 +1929,17 @@ async function zahlen(org) {
     <p><b>Meldungen:</b> ${y.meldungen?.gesamt ?? 0} gesamt, ${y.meldungen?.relevant ?? 0} relevant · über die KPÖ ${y.meldungen?.ueber_kpoe ?? 0}, Medienecho ${y.meldungen?.medienecho ?? 0}</p>
     <p><b>Medien-Pool:</b> ${y.pool?.adressen ?? 0} Adressen, davon ${y.pool?.personen ?? 0} Redakteur·innen · ${y.pool?.zu_pruefen ?? 0} zu prüfen · ${y.pool?.ohne_gebiet ?? 0} ohne Gebiet · ${y.pool?.abgemeldet ?? 0} abgemeldet</p>
     <p><b>KI-Aufrufe:</b> ${Object.entries(y.ki || {}).map(([k, n]) => `${esc({ aussendung: 'Entwürfe', ueberarbeitung: 'Überarbeitungen', radar_jetzt: 'Radar jetzt' }[k] || k)} ${n}`).join(' · ') || '–'}</p></details>` : '';
-  box.innerHTML = hinweise + kacheln + tabelle + sys;
+  // Medienecho pro Aussendung: was wurde wo aufgegriffen
+  const L = ec?.liste || [];
+  const quote = ec?.aussendungen ? Math.round(100 * ec.mit_echo / ec.aussendungen) : 0;
+  const echo = L.length ? `<div class="karte"><div class="zeile"><h3 style="margin:0">Medienecho pro Aussendung</h3>
+      <span class="klein"><b>${ec.mit_echo} von ${ec.aussendungen}</b> Aussendungen aufgegriffen (${quote} %)</span></div>
+    ${(ec.medien || []).length ? `<p class="klein" style="margin:6px 0">Wer am öftesten berichtet: ${ec.medien.map((m) => `<span class="chip hg">${esc(m.medium)} ${m.n}</span>`).join(' ')}</p>` : ''}
+    <table style="width:100%;border-collapse:collapse;font-size:14px;margin-top:6px"><tr class="klein" style="text-align:left"><th>Datum</th><th>Aussendung</th>${E.length > 1 ? '<th>Einheit</th>' : ''}<th>Echo</th></tr>
+    ${L.slice(0, 40).map((x) => `<tr style="border-top:1px solid var(--ln)"><td class="klein" style="padding:5px 4px;white-space:nowrap">${dt(x.datum)}</td><td>${esc(x.titel)}</td>${E.length > 1 ? `<td class="klein">${esc(x.einheit)}</td>` : ''}
+      <td>${x.echo ? `<b>${x.echo}</b> <span class="klein">${x.medien.map(esc).join(', ')}</span>` : x.kein_echo ? '<span class="klein">keins</span>' : '<span class="klein">–</span>'}${x.offen ? ` <a href="#" data-geh="plan" class="klein">${x.offen} Vorschlag${x.offen > 1 ? 'e' : ''} prüfen</a>` : ''}</td></tr>`).join('')}</table>
+    <p class="klein" style="margin:6px 0 0">Das Radar ordnet Berichte, die die KPÖ nennen, stündlich der passenden Aussendung zu. Sehr sichere Treffer sind gleich bestätigt, der Rest steht als Vorschlag im Plan.</p></div>` : '';
+  box.innerHTML = hinweise + kacheln + echo + tabelle + sys;
 }
 $('zlTage').addEventListener('change', () => zahlen($('einheit').value));
 $('zlInhalt').addEventListener('click', (e) => { const g = e.target.closest('[data-geh]'); if (g) { e.preventDefault(); tabZeigen(g.dataset.geh); window.scrollTo({ top: 0 }); } });
