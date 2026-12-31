@@ -556,6 +556,11 @@ async function kontingent(org) {
 const RFELD = (t) => { t = String(t || '').toLowerCase();
   return /wohn|miet/.test(t) ? 'Wohnen' : /teuer|preis|energie/.test(t) ? 'Teuerung' : /arbeit|lohn|streik|kv/.test(t) ? 'Arbeit' : /gesund|pflege|spital/.test(t) ? 'Gesundheit & Pflege'
     : /sozial|pension|armut/.test(t) ? 'Soziales' : /politik und geld|budget|geld/.test(t) ? 'Politik & Geld' : /solidar|frieden|neutral/.test(t) ? 'Frieden & Solidarität' : 'Anderes'; };
+const KCHIP = { angriff: ' <span class="chip" style="background:#fdecea;color:#8a1c12" title="Andere greifen die KPÖ an oder kritisieren sie – Reaktion prüfen">⚠️ Angriff auf die KPÖ</span>',
+  bericht: ' <span class="chip" style="background:#fff3cd;color:#7a5b00" title="Medium berichtet von sich aus über die KPÖ, ohne eigene Aussendung">🗞 Bericht über die KPÖ</span>',
+  medienecho: ' <span class="chip hg" title="Bericht über etwas, das die KPÖ selbst ausgesendet oder angestoßen hat">📣 Medienecho</span>' };
+const VCHIP = { beschlossen: ' <span class="chip ja" title="Gesetz, Verordnung oder Beschluss ist gefallen">✔ beschlossen</span>',
+  antrag: ' <span class="chip hg" title="Antrag oder Entwurf, noch nicht beschlossen">nur Antrag</span>', anfrage: ' <span class="chip hg" title="Parlamentarische Anfrage oder Beantwortung">nur Anfrage</span>' };
 const punkte = (n) => `<span title="Pressechance ${n} von 5" style="color:var(--rot,#c00);letter-spacing:1px">${'●'.repeat(n)}<span style="color:var(--ln)">${'●'.repeat(5 - n)}</span></span>`;
 let istSuperR = null;
 async function vergleichZeigen() {
@@ -580,7 +585,9 @@ function radarThemen(data) {
   return [...gruppen.values()].map((ms) => {
     ms.sort((a, b) => wert(b) - wert(a) || new Date(b.datum || b.eingang) - new Date(a.datum || a.eingang));
     const top = ms[0], w = Math.max(...ms.map(wert)), wie = ms.some((m) => m.wie === 'Ort') ? 'Ort' : ms.some((m) => m.wie === 'Region') ? 'Region' : ms.every((m) => m.wie === 'sonst') ? 'sonst' : null;
-    return { ms, top, w, wie, titel: top.geschichte || top.titel, feld: RFELD(top.thema), neu: Math.max(...ms.map((m) => +new Date(m.datum || m.eingang))), winkel: ms.find((m) => m.winkel)?.winkel };
+    const kpoe = ms.some((m) => m.kpoe === 'angriff') ? 'angriff' : ms.some((m) => m.kpoe === 'bericht') ? 'bericht' : ms.some((m) => m.kpoe === 'medienecho') ? 'medienecho' : null;
+    const verf = ms.some((m) => m.verfahren === 'beschlossen') ? 'beschlossen' : ms.every((m) => m.verfahren === 'anfrage') ? 'anfrage' : ms.every((m) => ['antrag', 'anfrage'].includes(m.verfahren)) ? 'antrag' : null;
+    return { ms, top, w, wie, kpoe, verf, titel: top.geschichte || top.titel, feld: RFELD(top.thema), neu: Math.max(...ms.map((m) => +new Date(m.datum || m.eingang))), winkel: ms.find((m) => m.winkel)?.winkel };
   }).sort((a, b) => b.w - a.w || (a.wie === 'sonst') - (b.wie === 'sonst') || b.ms.length - a.ms.length || b.neu - a.neu);
 }
 async function radar(org) {
@@ -600,7 +607,7 @@ async function radar(org) {
       <div class="zeile">
         <div style="flex:1;min-width:260px">
           ${punkte(t.w)} <span class="chip hg">${esc(t.feld)}</span>${t.wie && t.wie !== 'sonst' ? ` <span class="chip ja">${t.wie === 'Ort' ? 'bei euch' : 'eure Region'}</span>` : ''}${t.ms.length > 1 ? ` <span class="chip hg">${t.ms.length} Meldungen</span>` : ''}
-          ${sp ? `<span class="chip" style="background:#fdecea;color:#8a1c12">🔒 ${esc(sp.thema)} – ${esc(sp.von)}</span>` : ''}
+          ${sp ? `<span class="chip" style="background:#fdecea;color:#8a1c12">🔒 ${esc(sp.thema)} – ${esc(sp.von)}</span>` : ''}${KCHIP[t.kpoe] || ''}${VCHIP[t.verf] || ''}
           <h3 style="margin:6px 0 4px;font-size:16px">${t.top.geschichte ? esc(t.titel) : `<a href="${esc(t.top.url)}" target="_blank" rel="noopener">${esc(t.titel)}</a>`}</h3>
           ${t.winkel ? `<p style="margin:4px 0"><b>KPÖ-Winkel:</b> ${esc(t.winkel)}</p>` : t.top.begruendung ? `<p class="klein" style="margin:4px 0">${esc(t.top.begruendung)}</p>` : ''}
           <div class="klein">${t.ms.slice(0, 3).map((m) => `<div>· <a href="${esc(m.url)}" target="_blank" rel="noopener">${esc(m.titel)}</a> – ${esc(m.quelle || '')}, ${zeit(m.datum || m.eingang)}${m.gebiete.length ? ' · ' + m.gebiete.map((c) => esc(gebietName[c] || c)).join(', ') : ''}</div>`).join('')}
@@ -609,10 +616,13 @@ async function radar(org) {
         <div><button class="primar" data-schreiben="${t.top.id}">Aussendung schreiben</button></div>
       </div>
     </article>`; };
+  const ueberUns = themen.filter((t) => t.kpoe === 'angriff' || t.kpoe === 'bericht');
+  themen = themen.filter((t) => !ueberUns.includes(t));
   const eigen = themen.filter((t) => t.wie !== 'sonst'), sonst = themen.filter((t) => t.wie === 'sonst');
   const top = eigen.filter((t) => t.w >= 4), rest = eigen.filter((t) => t.w < 4);
   const felder = [...new Set(rest.map((t) => t.feld))];
   $('radarListe').innerHTML = vgl +
+    (ueberUns.length ? `<h3 style="margin:12px 0 6px;font-size:15px">🗞 Über die KPÖ <span class="klein">(${ueberUns.length} – Berichte ohne eigene Aussendung und Angriffe)</span></h3>${ueberUns.map(karte).join('')}` : '') +
     (top.length ? `<h3 style="margin:12px 0 6px;font-size:15px">🔥 Top-Themen <span class="klein">(${top.length})</span></h3>${top.map(karte).join('')}` : '<p class="klein">Heute kein Top-Thema (4–5 Punkte) für euch.</p>') +
     felder.map((f) => { const ts = rest.filter((t) => t.feld === f); return `<details ${top.length < 3 ? 'open' : ''} style="margin:10px 0"><summary style="font-weight:600;cursor:pointer">${esc(f)} <span class="klein">(${ts.length})</span></summary>${ts.map(karte).join('')}</details>`; }).join('') +
     (sonst.length ? `<details style="margin:14px 0"><summary style="font-weight:600;cursor:pointer">Was sonst bewegt – Land & bundesweit <span class="klein">(${sonst.length})</span></summary><p class="klein">Starke Themen ohne direkten Bezug zu eurem Gebiet – oft lohnt ein Lokalbezug.</p>${sonst.map(karte).join('')}</details>` : '') +
