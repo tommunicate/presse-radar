@@ -174,6 +174,7 @@
       <button data-tab="entwuerfe"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6zM9 11h7M9 15h7"/></svg><span class="lang">Aussendungen</span><span class="kurz">Texte</span></button>
       <button data-tab="kontakte"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="9" r="3.5"/><path d="M3 20c.8-3.5 3.2-5 6-5s5.2 1.5 6 5M16 5.5a3.5 3.5 0 010 7M18 15c1.6.7 2.6 2.4 3 5"/></svg>Kontakte</button>
       <button data-tab="leute" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/></svg>Leute <span id="leuteZahl" class="zahl" hidden></span></button>
+      <button data-tab="zahlen" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20V11M12 20V5M19 20v-7"/></svg>Zahlen</button>
     </nav>
     <span class="platz"></span>
     <select id="einheit" aria-label="Einheit"></select>
@@ -226,6 +227,11 @@
         </form>
         <div id="zugangListe" class="klein"></div>
       </div>
+    </section>
+    <section id="tab-zahlen" hidden>
+      <div class="zeile"><div><h1 class="seitentitel">Zahlen</h1><p class="untertitel" id="zlUnter">Eure Einheit und alle Einheiten darunter.</p></div>
+        <label class="klein">Zeitraum <select id="zlTage"><option value="7">7 Tage</option><option value="30" selected>30 Tage</option><option value="90">90 Tage</option><option value="365">12 Monate</option></select></label></div>
+      <div id="zlInhalt"><div class="leer">Lädt …</div></div>
     </section>
     <section id="tab-radar" hidden>
       <div class="hinweis zeile">
@@ -1039,10 +1045,10 @@ document.addEventListener('click', (e) => {
   $('menu').open = false; tabZeigen(b.dataset.tab);
 });
 // Jeder Bereich lädt erst, wenn er geöffnet wird (und nur einmal pro Einheit)
-const TABS = ['heute', 'radar', 'plan', 'entwuerfe', 'kontakte', 'leute', 'einstellungen'];
+const TABS = ['heute', 'radar', 'plan', 'entwuerfe', 'kontakte', 'leute', 'zahlen', 'einstellungen'];
 let geladenFuer = {};
 const LADER = { heute: (o) => heute(o), radar: (o) => radar(o), plan: (o) => plan(o), entwuerfe: (o) => entwuerfe(o),
-  einstellungen: (o) => einstellungen(o), leute: () => { antraegeLaden(); zugaengeLaden(); }, kontakte: () => kontakteLaden() };
+  einstellungen: (o) => einstellungen(o), leute: () => { antraegeLaden(); zugaengeLaden(); }, kontakte: () => kontakteLaden(), zahlen: (o) => zahlen(o) };
 function tabLaden(tab, neu) {
   const org = $('einheit').value; if (!org) return;
   if (!neu && geladenFuer[tab] === org && tab !== 'kontakte') return;
@@ -1874,9 +1880,61 @@ async function antraegeLaden() {
         : a.status === 'freigeschaltet' ? `✓ freigeschaltet: ${esc(einheiten.find((o) => o.id === a.organisation_id)?.name || '')} (${ROL[a.rolle] || a.rolle || ''})` : '✗ abgelehnt'}</div>`).join('');
 }
 $('antragHinweis').addEventListener('click', (e) => { e.preventDefault(); tabZeigen('leute'); });
+// ---------- Zahlen (Phase 5): jede/r Admin sieht die eigene Einheit und alles darunter ----------
+const EBN = { bund: 'Bund', land: 'Land', organisation: 'Bezirk / GO' };
+async function zahlen(org) {
+  const box = $('zlInhalt');
+  if (!adminOrgs.has(org)) { box.innerHTML = '<div class="karte leise">Zahlen sehen nur Admins dieser Einheit. Wähle oben eine Einheit, in der du Admin bist.</div>'; return; }
+  box.innerHTML = '<div class="leer">Lädt …</div>';
+  const tage = Number($('zlTage').value) || 30;
+  const { data: d, error } = await sb.rpc('statistik', { p_org: org, p_tage: tage });
+  if ($('einheit').value !== org) return;
+  if (error) { box.innerHTML = `<div class="karte fehler">${esc(error.message)}</div>`; return; }
+  const s = d.summe || {}, E = d.einheiten || [], ich = E.find((x) => x.id === org) || E[0] || {};
+  const zr = tage === 365 ? 'in den letzten 12 Monaten' : `in den letzten ${tage} Tagen`;
+  $('zlUnter').textContent = E.length > 1 ? `${ich.name} und ${E.length - 1} Einheiten darunter · ${zr}` : `${ich.name} · ${zr}`;
+  const kachel = (zahl, text, warn) => `<div class="karte" style="margin:0;padding:12px 14px;flex:1;min-width:140px${warn ? ';border-color:#e0a800;background:#fffbea' : ''}"><div style="font-size:26px;font-weight:700">${zahl ?? 0}</div><div class="klein">${text}</div></div>`;
+  const dt = (x) => x ? new Date(x).toLocaleDateString('de-AT', { day: 'numeric', month: 'numeric' }) : '–';
+  const kacheln = `<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px">
+    ${kachel(s.versendet, 'Aussendungen versendet')}${kachel(s.in_arbeit, 'in Arbeit')}${kachel(s.echo, 'Medienecho bestätigt' + (s.echo_offen ? ` · <a href="#" data-geh="plan">${s.echo_offen} offen</a>` : ''), s.echo_offen > 0)}
+    ${kachel(s.zugestellt, 'Mails zugestellt' + (s.fehler ? ` · <b>${s.fehler} unzustellbar</b>` : ''), s.fehler > 0)}${kachel(s.website_offen, 'versendet, aber noch nicht auf der Website', s.website_offen > 0)}
+    ${kachel(`${s.leute_aktiv ?? 0}/${s.leute ?? 0}`, 'Leute aktiv / mit Zugang')}</div>`;
+  // Tabelle pro Einheit: leere Einheiten (keine Leute, nichts passiert) nur auf Wunsch
+  const aktiv = (x) => x.leute || x.aus_neu || x.in_arbeit || x.versendet || x.echo || x.ki_verbraucht;
+  let alle = false; try { alle = localStorage.getItem('zlAlle') === '1'; } catch {}
+  const zeilen = E.filter((x) => alle || x.id === org || aktiv(x)), leer = E.length - E.filter((x) => x.id === org || aktiv(x)).length;
+  const kont = (x) => { const p = x.ki_limit ? Math.round(100 * x.ki_verbraucht / x.ki_limit) : 0; return `<span title="Aussendungen diesen Monat">${x.ki_verbraucht}/${x.ki_limit}</span>${p >= 80 ? ' <span class="chip" style="background:#fff3cd;color:#7a5b00">fast voll</span>' : ''}`; };
+  const tabelle = E.length > 1 ? `<div class="karte" style="overflow-x:auto"><div class="zeile"><h3 style="margin:0">Pro Einheit</h3>
+      ${leer ? `<label class="klein"><input type="checkbox" id="zlAlle" ${alle ? 'checked' : ''}> auch ${leer} Einheiten ohne Leute und Aktivität</label>` : ''}</div>
+    <table style="width:100%;border-collapse:collapse;font-size:14px;margin-top:8px"><tr class="klein" style="text-align:left"><th>Einheit</th><th>neu</th><th>versendet</th><th>in Arbeit</th><th>Kontingent</th><th>Echo</th><th>zugestellt / Fehler</th><th>Leute aktiv</th><th>letzte Anmeldung</th></tr>
+    ${zeilen.map((x) => `<tr style="border-top:1px solid var(--ln)${!x.leute && x.id !== org ? ';color:var(--mt)' : ''}"><td style="padding:5px 4px;padding-left:${4 + 16 * x.tiefe}px">${x.id === org ? '<b>' : ''}${esc(x.name)}${x.id === org ? '</b>' : ''} <span class="klein">${EBN[x.ebene] || ''}</span>${!x.leute && x.id !== org ? ' <span class="chip hg">niemand eingetragen</span>' : ''}</td>
+      <td>${x.aus_neu}</td><td>${x.versendet}${x.letzter_versand ? `<br><span class="klein">zuletzt ${dt(x.letzter_versand)}</span>` : ''}</td><td>${x.in_arbeit}</td><td>${kont(x)}</td><td>${x.echo}${x.echo_offen ? ` <span class="klein">(+${x.echo_offen} offen)</span>` : ''}</td>
+      <td>${x.zugestellt}${x.fehler ? ` / <b style="color:#c00">${x.fehler}</b>` : ''}${x.abmeldungen ? `<br><span class="klein">${x.abmeldungen} Abmeldungen</span>` : ''}</td><td>${x.leute_aktiv}/${x.leute}</td><td class="klein">${dt(x.letzte_anmeldung)}</td></tr>`).join('')}</table></div>`
+    : `<div class="karte klein">Kontingent diesen Monat: <b>${ich.ki_verbraucht ?? 0} von ${ich.ki_limit ?? 0}</b> Aussendungen · Abmeldungen ${zr}: ${ich.abmeldungen ?? 0} · letzte Anmeldung: ${dt(ich.letzte_anmeldung)}</div>`;
+  // Hinweise: was jetzt zu tun ist
+  const tun = [];
+  if (s.website_offen) tun.push(`${s.website_offen} versendete Aussendungen sind noch nicht auf der Website.`);
+  if (s.echo_offen) tun.push(`${s.echo_offen} Medienecho-Vorschläge warten auf Bestätigung (Plan).`);
+  if (s.fehler) tun.push(`${s.fehler} Mails waren unzustellbar – die Adressen im Kontakte-Tab prüfen.`);
+  const ohneLeute = E.filter((x) => x.id !== org && !x.leute).length;
+  if (E.length > 1 && ohneLeute) tun.push(`${ohneLeute} Einheiten darunter haben noch niemanden eingetragen.`);
+  const hinweise = tun.length ? `<div class="hinweisbox" style="display:block;margin-bottom:14px"><b>Zu tun:</b><ul style="margin:4px 0 0 18px;padding:0">${tun.map((t) => `<li>${esc(t)}</li>`).join('')}</ul></div>` : '';
+  // System (nur Super-Admin)
+  const y = d.system;
+  const sys = y ? `<details class="karte"><summary><b>System</b> <span class="klein">(nur Super-Admin)</span></summary>
+    <p><b>Radar:</b> ${y.radar?.laeufe ?? 0} Läufe${y.radar?.mit_fehler ? `, <b>${y.radar.mit_fehler} mit Fehler</b>` : ''} · Dauer im Schnitt ${y.radar?.dauer_min ?? '–'} Min. · pro Lauf ${y.radar?.neu_schnitt ?? '–'} neue Meldungen, ${y.radar?.relevant_schnitt ?? '–'} relevant, ${y.radar?.top_schnitt ?? '–'} Top · leere Quellen im Schnitt ${y.radar?.quellen_leer_schnitt ?? '–'}</p>
+    <p><b>Meldungen:</b> ${y.meldungen?.gesamt ?? 0} gesamt, ${y.meldungen?.relevant ?? 0} relevant · über die KPÖ ${y.meldungen?.ueber_kpoe ?? 0}, Medienecho ${y.meldungen?.medienecho ?? 0}</p>
+    <p><b>Medien-Pool:</b> ${y.pool?.adressen ?? 0} Adressen, davon ${y.pool?.personen ?? 0} Redakteur·innen · ${y.pool?.zu_pruefen ?? 0} zu prüfen · ${y.pool?.ohne_gebiet ?? 0} ohne Gebiet · ${y.pool?.abgemeldet ?? 0} abgemeldet</p>
+    <p><b>KI-Aufrufe:</b> ${Object.entries(y.ki || {}).map(([k, n]) => `${esc({ aussendung: 'Entwürfe', ueberarbeitung: 'Überarbeitungen', radar_jetzt: 'Radar jetzt' }[k] || k)} ${n}`).join(' · ') || '–'}</p></details>` : '';
+  box.innerHTML = hinweise + kacheln + tabelle + sys;
+}
+$('zlTage').addEventListener('change', () => zahlen($('einheit').value));
+$('zlInhalt').addEventListener('click', (e) => { const g = e.target.closest('[data-geh]'); if (g) { e.preventDefault(); tabZeigen(g.dataset.geh); window.scrollTo({ top: 0 }); } });
+$('zlInhalt').addEventListener('change', (e) => { if (e.target.id === 'zlAlle') { try { localStorage.setItem('zlAlle', e.target.checked ? '1' : '0'); } catch {} zahlen($('einheit').value); } });
 // Zähler offener Anträge am Menüpunkt „Leute“ (nur Admins)
 async function leuteZaehlen() {
-  const nav = document.querySelector('#hauptnav [data-tab="leute"]'); nav.hidden = !adminOrgs.size; if (!adminOrgs.size) return;
+  const nav = document.querySelector('#hauptnav [data-tab="leute"]'); nav.hidden = !adminOrgs.size;
+  document.querySelector('#hauptnav [data-tab="zahlen"]').hidden = !adminOrgs.size; if (!adminOrgs.size) return;
   const { data } = await sb.from('zugang_antrag').select('wunsch_org,status').eq('status', 'offen');
   const n = (data || []).filter((a) => a.wunsch_org ? adminOrgs.has(a.wunsch_org) : istSuperEcht).length;
   $('leuteZahl').hidden = !n; $('leuteZahl').textContent = n;
