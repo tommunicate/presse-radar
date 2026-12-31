@@ -144,6 +144,13 @@
   body.nur-lesen #tab-plan form, body.nur-lesen [data-tab="verteiler"], body.nur-lesen.kein-verwalten [data-tab="einstellungen"],
   body.nur-lesen [data-mk-ki] { display:none !important; }
   body.ohne-kontakte [data-tab="kontakte"] { display:none !important; }
+  /* Einführungstour */
+  #tour { position:fixed; inset:0; z-index:1000; pointer-events:none; }
+  #tour .loch { position:fixed; border-radius:10px; box-shadow:0 0 0 9999px rgba(20,18,15,.55); transition:all .25s ease; pointer-events:none; }
+  #tour .blase { position:fixed; max-width:340px; background:#fff; border-radius:12px; padding:16px 18px; box-shadow:0 8px 30px rgba(0,0,0,.25); pointer-events:auto; font-size:14px; line-height:1.5; }
+  #tour .blase h3 { margin:0 0 6px; font-size:16px; }
+  #tour .blase .knoepfe { display:flex; gap:8px; align-items:center; margin-top:12px; }
+  #tour .blase .knoepfe .klein { margin-right:auto; }
 </style>
 </head>
 <body>
@@ -198,6 +205,7 @@
         <div id="wer" class="klein"></div>
         <div id="kontingent" class="klein"></div>
         <button data-tab="einstellungen">Einstellungen</button>
+        <button id="tourStart">Einführung ansehen</button>
         <div id="superBox" hidden>
           <div class="ueber">Super-Admin</div>
           <select id="ansicht" aria-label="Ansicht als" title="Die App so sehen, wie eine Einheit sie sieht" hidden></select>
@@ -557,6 +565,71 @@ async function start() {
   try { const tab = sessionStorage.getItem('tab'); if (tab) { sessionStorage.removeItem('tab'); tabZeigen(tab); } } catch {}
   const nm = session.user.user_metadata?.name || session.user.email.split('@')[0].replace(/[._-]+/g, ' ');
   $('menuKnopf').textContent = nm.split(' ').filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('');
+  // Einführung beim ersten Login (je Konto, auf jedem Gerät nur einmal)
+  let gesehen = !!session.user.user_metadata?.tour_gesehen; try { gesehen = gesehen || localStorage.getItem('tour_' + session.user.id) === '1'; } catch {}
+  if (!gesehen && !ansicht) setTimeout(() => tourStarten(), 1800);
+}
+
+// ---------- Einführungstour: je nach Ebene und Rolle andere Schritte
+function tourSchritte() {
+  const org = einheiten.find((x) => x.id === $('einheit').value) || {};
+  const admin = adminOrgs.size > 0, schreiben = rechte?.schreiben !== false, oben = org.ebene === 'land' || org.ebene === 'bund';
+  const nav = (t) => `#hauptnav [data-tab="${t}"]`;
+  const S = [
+    { titel: 'Willkommen bei KPÖ Presse', text: 'Radar, Redaktionsplan und Aussendungen an einem Ort. Diese Einführung dauert eine Minute und zeigt dir, wo du was findest.' },
+    { el: '#einheit', titel: 'Deine Einheit', text: einheiten.length > 1 ? 'Hier wählst du, für welche Einheit du gerade arbeitest. Alles darunter gilt dann für diese Einheit.' : 'Hier steht, für welche Einheit du arbeitest.' },
+    { el: nav('heute'), titel: 'Heute', text: 'Dein Start in den Tag: die stärksten Themen für euch, was gerade in Arbeit ist und die nächsten 7 Tage.' },
+    { el: nav('radar'), titel: 'Radar', text: 'Alle Meldungen aus euren Medien, sortiert nach Pressechance. Was über die KPÖ berichtet wird, steht ganz oben.' },
+    { el: nav('plan'), titel: 'Plan', text: 'Euer Redaktionsplan: was wann rausgeht, Termine und das Medienecho zu jeder Aussendung.' },
+    { el: nav('aussendungen'), titel: 'Aussendungen', text: schreiben ? 'Mit KI in Minuten schreiben oder eigenen Text einfügen, per Link freigeben lassen und an die passenden Redaktionen schicken, sofort oder geplant.' : 'Hier siehst du alle Aussendungen eurer Einheit. Schreiben und verschicken können Redaktion und Admins.' },
+  ];
+  if (!oben && schreiben) S.push({ titel: 'So geht eine Bezirksaussendung', text: 'Im Radar ein Thema finden, „Aussendung schreiben“ klicken, kurz nachbessern, verschicken. Damit dauert eine Aussendung oft nur 10 Minuten.' });
+  if (admin) {
+    S.push({ el: nav('kontakte'), titel: 'Kontakte', text: 'Die Medienkontakte: über 1.700 Redaktionen in ganz Österreich. Auf der Prüfliste landet, was jemand kurz ansehen sollte, zum Beispiel unzustellbare Adressen.' });
+    S.push({ el: nav('leute'), titel: 'Leute', text: 'Zugangsanträge freischalten und Rollen vergeben: Admin, Redaktion oder nur Lesen.' });
+    S.push({ el: nav('zahlen'), titel: 'Zahlen', text: oben ? 'Alle Einheiten unter euch auf einen Blick: wer aktiv ist, was rausgeht, welches Echo kommt und was zu tun ist.' : 'Was eure Einheit verschickt hat, welches Echo kam und was noch zu tun ist.' });
+  }
+  if (oben && admin) S.push({ titel: 'Was ihr als ' + (org.ebene === 'bund' ? 'Bund' : 'Land') + ' in der Hand habt', text: 'Ihr gebt Aussendungen frei, sperrt heikle Themen, schickt Vorlagen an eure Bezirke (Einstellungen → Pressearbeit mit den Untereinheiten) und tragt OTS-Aussendungen direkt in der Aussendung ein.' });
+  S.push({ el: '#menuKnopf', titel: 'Menü', text: (admin ? 'Einstellungen für Postfach, Mailvorlage und Zitate, ' : '') + 'Abmelden und diese Einführung jederzeit wieder: „Einführung ansehen“.' });
+  return S.filter((x) => !x.el || (document.querySelector(x.el) && document.querySelector(x.el).offsetParent !== null));
+}
+function tourStarten() {
+  document.getElementById('tour')?.remove();
+  const S = tourSchritte(); let i = 0;
+  const box = document.createElement('div'); box.id = 'tour';
+  box.innerHTML = '<div class="loch"></div><div class="blase" role="dialog" aria-live="polite"></div>';
+  document.body.appendChild(box);
+  const loch = box.querySelector('.loch'), blase = box.querySelector('.blase');
+  const ende = async () => {
+    box.remove();
+    try { localStorage.setItem('tour_' + (await sb.auth.getUser()).data.user.id, '1'); } catch {}
+    sb.auth.updateUser({ data: { tour_gesehen: new Date().toISOString() } }).catch(() => {});
+  };
+  const zeigen = () => {
+    const x = S[i], el = x.el ? document.querySelector(x.el) : null;
+    blase.innerHTML = `<h3>${esc(x.titel)}</h3><div>${esc(x.text)}</div><div class="knoepfe"><span class="klein">${i + 1} von ${S.length}</span>${i ? '<button data-t="zurueck">Zurück</button>' : '<button data-t="ende">Überspringen</button>'}<button class="primar" data-t="weiter">${i === S.length - 1 ? 'Los geht’s' : 'Weiter'}</button></div>`;
+    const bw = Math.min(340, innerWidth - 24);
+    if (el) {
+      el.scrollIntoView({ block: 'nearest' });
+      const r = el.getBoundingClientRect(), p = 6;
+      Object.assign(loch.style, { left: r.left - p + 'px', top: r.top - p + 'px', width: r.width + 2 * p + 'px', height: r.height + 2 * p + 'px', display: 'block' });
+      const unten = r.bottom + 14 + 180 < innerHeight;
+      const links = Math.max(12, Math.min(innerWidth - bw - 12, r.left + r.width / 2 - bw / 2));
+      Object.assign(blase.style, { left: links + 'px', top: unten ? r.bottom + 14 + 'px' : '', bottom: unten ? '' : innerHeight - r.top + 14 + 'px', width: bw + 'px' });
+    } else {
+      Object.assign(loch.style, { left: '50%', top: '50%', width: '0px', height: '0px' });
+      Object.assign(blase.style, { left: (innerWidth - bw) / 2 + 'px', top: Math.max(60, innerHeight / 2 - 110) + 'px', bottom: '', width: bw + 'px' });
+    }
+    blase.querySelector('[data-t="weiter"]').focus();
+  };
+  blase.addEventListener('click', (e) => {
+    const t = e.target.dataset.t; if (!t) return;
+    if (t === 'ende' || (t === 'weiter' && i === S.length - 1)) return ende();
+    i += t === 'weiter' ? 1 : -1; zeigen();
+  });
+  addEventListener('keydown', function k(e) { if (!document.getElementById('tour')) return removeEventListener('keydown', k); if (e.key === 'Escape') ende(); });
+  addEventListener('resize', () => { if (document.getElementById('tour')) zeigen(); });
+  zeigen();
 }
 
 async function laden() {
@@ -1001,6 +1074,7 @@ $('loginForm').addEventListener('submit', async (e) => {
   $('pw').value = ''; location.reload();
 });
 $('abmelden').addEventListener('click', async () => { await sb.auth.signOut(); location.reload(); });
+$('tourStart').addEventListener('click', () => { $('menu').open = false; tourStarten(); });
 // ---------- Zugang beantragen / Passwort vergessen
 const loginAnsicht = (f) => ['loginForm', 'antragForm', 'neuPwForm'].forEach((x) => { $(x).hidden = x !== f; });
 $('zuAntrag').addEventListener('click', async (e) => {
@@ -2499,6 +2573,8 @@ $('mkKi').addEventListener('click', async (e) => {
 // ---------- Prüfliste: nur, was die Automatik nicht selbst klären kann ----------
 const LANDLANG = { W: 'Wien', N: 'Niederösterreich', O: 'Oberösterreich', S: 'Salzburg', T: 'Tirol', V: 'Vorarlberg', K: 'Kärnten', St: 'Steiermark', B: 'Burgenland' };
 const PRUEF = {
+  unzustellbar: ['Unzustellbar', 'Die Mail kam zurück: Diese Adresse gibt es nicht mehr. Sie ist deaktiviert und bekommt nichts mehr. Neue Adresse in der Karte eintragen (dann ist sie wieder aktiv) oder den Kontakt löschen.'],
+  zustellung_wackelt: ['Zustellung wackelt', 'Mehrmals vorübergehend nicht zustellbar (z. B. Postfach voll). Adresse prüfen, eventuell gibt es eine neue.'],
   gebiet_fehlt: ['Gebiet fehlt', 'Ohne Gebiet kommt die Adresse in keine Auswahl. Karte öffnen und „Zuständig für“ eintragen.'],
   ausgabe_unklar: ['Landesredaktion oder bundesweit?', 'Diese Personen standen in einer Bezirksliste. Schreiben sie für die Landesredaktion oder bundesweit? (Bei „bundesweit“ bekommen sie Bezirksthemen nur, wenn das Thema groß ist.)'],
   bezirk_fehlt: ['Bezirk fehlt', 'Bezirksmedium – für welchen Bezirk schreibt die Person?'],
@@ -2511,7 +2587,7 @@ const orgLand = () => einheiten.find((x) => x.id === $('einheit').value)?.land |
 function pruefZeichnen() {
   const extern = mkDaten.filter((k) => !k.intern);
   extern.forEach((k) => { k.pruefen = (k.pruefen || []).filter((p) => p !== 'gebiet_fehlt'); if (!(k.zustaendig || []).length) k.pruefen = ['gebiet_fehlt', ...k.pruefen]; });
-  const offen = extern.filter((k) => k.aktiv && k.pruefen.some((p) => PRUEF[p]));
+  const offen = extern.filter((k) => (k.aktiv || k.pruefen.includes('unzustellbar')) && k.pruefen.some((p) => PRUEF[p]));
   if (!offen.length) { $('mkPruef').innerHTML = extern.length ? `<p class="klein" style="margin:0 0 8px">✓ Alle ${extern.length} Kontakte sind eingeordnet. Medien, Schreibweisen und Bezirke werden beim Hochladen automatisch vereinheitlicht.</p>` : ''; return; }
   const land = orgLand(), gruppe = (k) => Object.keys(PRUEF).find((p) => k.pruefen.includes(p));
   const kopf = (k) => `<span><b>${esc(mkName(k) || 'Redaktion')}</b> · ${esc(k.medium || '')}${k.ressort ? ' · ' + esc(k.ressort) : ''}<br><span class="klein">${esc(k.email)}</span></span>`;
