@@ -1824,7 +1824,7 @@ function poolZeichnen() {
   const zeile = (x) => {
     const ueber = poolUeberGrenze(x);
     return `<label style="display:flex;gap:6px;align-items:baseline;padding:2px 0"><input type="checkbox" data-pool-wahl="${x.kontakt_id}" ${!poolAus.has(x.kontakt_id) && !ueber ? 'checked' : ''}>
-      <span><b>${esc(x.medium || x.email || 'Redaktion')}</b>${x.ressort ? ' · ' + esc(x.ressort) : ''}${x.name ? ' · ' + esc(x.name) : ''}${x.email ? ` <span class="klein">${esc(x.email)}</span>` : ''}
+      <span><b>${esc(x.medium || x.email || 'Redaktion')}</b>${x.ressort ? ' · ' + esc(x.ressort) : ''}${vtName(x.name) ? ' · ' + esc(x.name) : ''}${x.email ? ` <span class="klein">${esc(x.email)}</span>` : ''}
       ${ueber ? ` <span class="chip" style="background:#fff3cd;color:#7a5b00" title="Obergrenze: ${d.grenze.max_tag} pro Tag, ${d.grenze.max_woche} pro Woche (KPÖ-weit)">⚠ schon ${x.heute}× heute / ${x.woche}× diese Woche</span>` : x.woche ? ` <span class="klein">(${x.woche}× diese Woche)</span>` : ''}</span></label>`;
   };
   $('ePool').innerHTML = `<p style="margin:4px 0"><b>An welche Verteiler?</b></p>
@@ -2512,6 +2512,7 @@ $('ebInhalt').addEventListener('click', async (e) => {
 });
 
 // ================= Verteiler je Einheit =================
+const vtName = (n) => n && !/^damen und herren$/i.test(n.trim()) ? n : '';
 // Eigene Verteiler: Admins bearbeiten, Redaktion wählt beim Versand. Verteiler der Einheiten darunter: nur lesen.
 let vtDaten = [], vtSpringen = false, vtVorschlagDaten = null;
 const VT_ST = { kern: 'Passt sicher', empfohlen: 'Gute Chance', grenzfall: 'Grenzfälle – nur wenn ihr wollt' };
@@ -2553,7 +2554,7 @@ async function vtOeffnen(id) {
     <input id="vtFilter" placeholder="In diesem Verteiler suchen …" style="width:100%;margin:4px 0">
     <div style="max-height:480px;overflow:auto"><table style="border-collapse:collapse;width:100%;font-size:14px" id="vtTabelle">${data.map((k) => `<tr data-vt-zeile="${esc([k.medium, k.name, k.email, k.ressort].join(' ').toLowerCase())}">
       <td style="padding:3px 6px"><b>${esc(k.medium || '–')}</b>${k.ressort ? ' <span class="klein">· ' + esc(k.ressort) + '</span>' : ''}</td>
-      <td style="padding:3px 6px" class="klein">${esc(k.name || '')}${k.email ? ' <span style="opacity:.7">' + esc(k.email) + '</span>' : ''} ${zust(k.zustand)}</td>
+      <td style="padding:3px 6px" class="klein">${esc(vtName(k.name))}${k.email ? ' <span style="opacity:.7">' + esc(k.email) + '</span>' : ''} ${zust(k.zustand)}</td>
       <td style="padding:3px 6px;white-space:nowrap" class="klein">${l.darf && k.art === 'person' ? `<label title="Persönliche Adresse darf den Einheiten unter euch vorgeschlagen werden"><input type="checkbox" data-vt-teilen="${k.kontakt_id}" ${k.teilen ? 'checked' : ''}> teilen</label>` : ''}
         ${l.darf ? ` <button data-vt-raus="${k.kontakt_id}" title="Aus diesem Verteiler nehmen (bleibt im Pool)">✕</button>` : ''}</td></tr>`).join('')}</table></div></div>`;
   box.dataset.liste = id;
@@ -2566,7 +2567,7 @@ async function vtVorschlag(id, start) {
   vtVorschlagDaten = data || [];
   const gruppe = (st) => { const xs = vtVorschlagDaten.filter((x) => x.stufe === st); return xs.length ? `<details ${st !== 'grenzfall' ? 'open' : ''} style="margin:6px 0"><summary><b>${VT_ST[st]}</b> <span class="klein">(${xs.length})</span></summary>
     ${xs.map((x) => `<label style="display:flex;gap:6px;align-items:baseline;padding:2px 0"><input type="checkbox" data-vt-nimm="${x.kontakt_id}" ${st !== 'grenzfall' ? 'checked' : ''}>
-      <span><b>${esc(x.medium || x.email)}</b>${x.ressort ? ' · ' + esc(x.ressort) : ''}${x.name ? ' · ' + esc(x.name) : ''} <span class="klein">${esc(x.email)}</span>${x.neu ? ' <span class="chip" style="background:#fff3cd;color:#7a5b00">neu</span>' : ''}
+      <span><b>${esc(x.medium || x.email)}</b>${x.ressort ? ' · ' + esc(x.ressort) : ''}${vtName(x.name) ? ' · ' + esc(x.name) : ''} <span class="klein">${esc(x.email)}</span>${x.neu ? ' <span class="chip" style="background:#fff3cd;color:#7a5b00">neu</span>' : ''}
       ${x.grund ? `<br><span class="klein"><i>${esc(x.grund)}</i></span>` : ''}</span></label>`).join('')}</details>` : ''; };
   box.innerHTML = `<div style="border-top:1px solid var(--ln);margin-top:10px;padding-top:8px">
     <div class="zeile"><h3 style="margin:0">Vorschläge für „${esc(l.name)}“</h3><button data-vt-zu>Schließen</button></div>
