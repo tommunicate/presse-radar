@@ -1256,7 +1256,7 @@ let offen = null;   // { a, v, fassungen, zitate, gezeigt }
 async function oeffnen(aussendungId, hinweise) {
   tabZeigen('entwuerfe');
   const { data: a } = await sb.from('aussendung').select('id,titel,status,doc_url,vorlage_von,kernbotschaft,ots_nummer,ots_url,ots_am').eq('id', aussendungId).single();
-  const { data: vs } = await sb.from('variante').select('id,text,gebiet_code').eq('aussendung_id', aussendungId).order('gebiet_code', { ascending: true, nullsFirst: true });
+  const { data: vs } = await sb.from('variante').select('id,text,gebiet_code,status').eq('aussendung_id', aussendungId).order('gebiet_code', { ascending: true, nullsFirst: true });
   if (!a || !vs || !vs.length) { $('entwurfStatus').textContent = 'Entwurf nicht gefunden.'; return; }
   const gewaehlt = typeof hinweise === 'object' && hinweise && hinweise.variante ? hinweise.variante : (offen && offen.a.id === aussendungId ? offen.v.id : null);
   const v = vs.find((x) => x.id === gewaehlt) || vs[0];
