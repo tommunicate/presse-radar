@@ -327,6 +327,8 @@
       <div id="entwurfListe"></div>
     </section>
     <section id="tab-kontakte" hidden>
+      <div id="vtBereich"></div>
+      <h3 style="margin:18px 0 4px">Kontakte-Pool <span class="klein" style="font-weight:normal">– Nachschlagewerk und Vorschläge, verschickt wird nur an eure Verteiler</span></h3>
       <div id="mkKi"></div>
       <div id="mkPruef"></div>
       <div id="mkFaellig"></div>
@@ -341,7 +343,7 @@
         </span>
         <span style="display:flex;gap:6px"><button id="mkNeu">+ Kontakt anlegen</button><button id="mkMedienBtn" title="Jedes Medium einmal einordnen – gilt für alle Adressen dieses Mediums">Medien</button><button id="mkImportBtn" title="Liste aus Excel oder CSV in den Pool übernehmen – ihr ordnet die Spalten selbst zu">CSV/Excel hochladen</button></span>
       </div>
-      <p class="klein" style="margin:4px 0 8px">Ein gemeinsamer Pool für die ganze KPÖ – jede Mail-Adresse gibt es nur einmal. ☆ anklicken = für eure Einheit wichtig. Bevor ihr jemanden anruft oder anschreibt: Karte öffnen und schauen, ob gerade jemand anderer dran ist. Danach „Kontakt erfassen“, damit die anderen es sehen.</p>
+      <p class="klein" style="margin:4px 0 8px">Ein gemeinsamer Pool für die ganze KPÖ – jede Mail-Adresse gibt es nur einmal. Aus dem Pool wird nicht direkt verschickt: wer Aussendungen bekommen soll, kommt in euren Verteiler. ☆ anklicken = für eure Einheit wichtig. Bevor ihr jemanden anruft oder anschreibt: Karte öffnen und schauen, ob gerade jemand anderer dran ist. Danach „Kontakt erfassen“, damit die anderen es sehen.</p>
       <div id="mkImport" class="karte" hidden></div>
       <div id="mkMedien" class="karte" hidden></div>
       <div id="mkKarte" class="karte" hidden></div>
@@ -583,11 +585,11 @@ function tourSchritte() {
     { el: nav('heute'), titel: 'Heute', text: 'Dein Start in den Tag: die stärksten Themen für euch, was gerade in Arbeit ist und die nächsten 7 Tage.' },
     { el: nav('radar'), titel: 'Radar', text: 'Alle Meldungen aus euren Medien, sortiert nach Pressechance. Was über die KPÖ berichtet wird, steht ganz oben.' },
     { el: nav('plan'), titel: 'Plan', text: 'Euer Redaktionsplan: was wann rausgeht, Termine und das Medienecho zu jeder Aussendung.' },
-    { el: nav('aussendungen'), titel: 'Aussendungen', text: schreiben ? 'Mit KI in Minuten schreiben oder eigenen Text einfügen, per Link freigeben lassen und an die passenden Redaktionen schicken, sofort oder geplant.' : 'Hier siehst du alle Aussendungen eurer Einheit. Schreiben und verschicken können Redaktion und Admins.' },
+    { el: nav('aussendungen'), titel: 'Aussendungen', text: schreiben ? 'Mit KI in Minuten schreiben oder eigenen Text einfügen, per Link freigeben lassen und an euren Verteiler schicken, sofort oder geplant.' : 'Hier siehst du alle Aussendungen eurer Einheit. Schreiben und verschicken können Redaktion und Admins.' },
   ];
   if (!oben && schreiben) S.push({ titel: 'So geht eine Bezirksaussendung', text: 'Im Radar ein Thema finden, „Aussendung schreiben“ klicken, kurz nachbessern, verschicken. Damit dauert eine Aussendung oft nur 10 Minuten.' });
   if (admin) {
-    S.push({ el: nav('kontakte'), titel: 'Kontakte', text: 'Die Medienkontakte: über 1.700 Redaktionen in ganz Österreich. Auf der Prüfliste landet, was jemand kurz ansehen sollte, zum Beispiel unzustellbare Adressen.' });
+    S.push({ el: nav('kontakte'), titel: 'Kontakte', text: 'Oben eure Verteiler: nur an die geht eine Aussendung. Noch keiner da? Die App schlägt in zwei Minuten die passenden Redaktionen für euer Gebiet vor, ihr hakt ab. Darunter der Pool mit über 1.600 Redaktionen in ganz Österreich als Nachschlagewerk.' });
     S.push({ el: nav('leute'), titel: 'Leute', text: 'Zugangsanträge freischalten und Rollen vergeben: Admin, Redaktion oder nur Lesen.' });
     S.push({ el: nav('zahlen'), titel: 'Zahlen', text: oben ? 'Alle Einheiten unter euch auf einen Blick: wer aktiv ist, was rausgeht, welches Echo kommt und was zu tun ist.' : 'Was eure Einheit verschickt hat, welches Echo kam und was noch zu tun ist.' });
   }
@@ -1147,7 +1149,7 @@ document.addEventListener('click', (e) => {
 const TABS = ['heute', 'radar', 'plan', 'entwuerfe', 'kontakte', 'leute', 'zahlen', 'einstellungen'];
 let geladenFuer = {};
 const LADER = { heute: (o) => heute(o), radar: (o) => radar(o), plan: (o) => plan(o), entwuerfe: (o) => entwuerfe(o),
-  einstellungen: (o) => einstellungen(o), leute: () => { antraegeLaden(); zugaengeLaden(); }, kontakte: () => kontakteLaden(), zahlen: (o) => zahlen(o) };
+  einstellungen: (o) => einstellungen(o), leute: () => { antraegeLaden(); zugaengeLaden(); }, kontakte: () => { verteilerLaden(); kontakteLaden(); }, zahlen: (o) => zahlen(o) };
 function tabLaden(tab, neu) {
   const org = $('einheit').value; if (!org) return;
   if (!neu && geladenFuer[tab] === org && tab !== 'kontakte') return;
@@ -1367,11 +1369,11 @@ function zeichneEntwurf() {
     ${offen.fotoLinks.length ? `<div class="klein" style="margin-top:8px">Eure Fotoablagen: ${offen.fotoLinks.map((l) => `<a href="${esc(l.url)}" target="_blank" rel="noopener" class="chip hg" style="text-decoration:none">📁 ${esc(l.name)} ↗</a>`).join(' ')}</div>` : ''}
     <span id="eFotoStatus" class="klein"></span>
     ${istNeueste ? `<h4 style="margin:14px 0 6px">Versenden</h4>
-    ${offen.versaende.map((s) => s.status === 'geplant' ? `<div class="hinweisbox" style="display:block;margin:4px 0">🕒 <b>Geplant für ${zeitPunkt(s.geplant_fuer)}</b> an ${s.anzahl} Redaktionen aus dem Pool. Verschickt wird der Stand, der dann gespeichert ist.
+    ${offen.versaende.map((s) => s.status === 'geplant' ? `<div class="hinweisbox" style="display:block;margin:4px 0">🕒 <b>Geplant für ${zeitPunkt(s.geplant_fuer)}</b> an ${s.anzahl} Redaktionen aus euren Verteilern. Verschickt wird der Stand, der dann gespeichert ist.
         <span style="display:inline-flex;gap:6px;flex-wrap:wrap;margin-top:6px"><input type="datetime-local" data-v-zeit="${s.id}" value="${lokalWert(s.geplant_fuer)}"> <button data-v-verschieben="${s.id}">Verschieben</button> <button data-v-aufheben="${s.id}">Planung aufheben</button></span> <span class="klein" data-v-status="${s.id}"></span></div>`
-      : `<div class="klein" style="margin:2px 0">${s.status === 'versendet' ? '✓' : s.status === 'laeuft' ? '…' : '⚠'} ${zeit(s.geplant_fuer || s.zeit)}${s.geplant_fuer ? ' (geplant)' : ''} an ${s.einzeln ? 'einzelne Adresse(n)' : s.verteiler ? '„' + esc(s.verteiler.name) + '“' : 'Auswahl aus dem Pool'}: ${s.gesendet} von ${s.anzahl} verschickt${s.fehler ? `, <span class="fehler">${s.fehler} fehlgeschlagen</span>` : ''}${s.status === 'laeuft' && s.geplant_fuer ? ' – wird gerade automatisch verschickt' : s.status === 'laeuft' ? ` <button data-versand-weiter="${s.id}">Fortsetzen</button>` : ''}${s.hinweis && s.status === 'fehler' ? `<br><span class="fehler">${esc(s.hinweis)}</span>` : ''}</div>`).join('')}
+      : `<div class="klein" style="margin:2px 0">${s.status === 'versendet' ? '✓' : s.status === 'laeuft' ? '…' : '⚠'} ${zeit(s.geplant_fuer || s.zeit)}${s.geplant_fuer ? ' (geplant)' : ''} an ${s.einzeln ? 'einzelne Adresse(n)' : s.verteiler ? '„' + esc(s.verteiler.name) + '“' : 'eure Verteiler'}: ${s.gesendet} von ${s.anzahl} verschickt${s.fehler ? `, <span class="fehler">${s.fehler} fehlgeschlagen</span>` : ''}${s.status === 'laeuft' && s.geplant_fuer ? ' – wird gerade automatisch verschickt' : s.status === 'laeuft' ? ` <button data-versand-weiter="${s.id}">Fortsetzen</button>` : ''}${s.hinweis && s.status === 'fehler' ? `<br><span class="fehler">${esc(s.hinweis)}</span>` : ''}</div>`).join('')}
     ${!offen.postfach ? '<p class="klein">Zuerst unter Einstellungen → Versand das Postfach der Einheit eintragen.</p>'
-      : `<div id="ePool" class="klein" style="margin:6px 0">KI sucht die passenden Redaktionen aus dem Pool …</div>
+      : `<div id="ePool" class="klein" style="margin:6px 0">Lädt eure Verteiler …</div>
       ${offen.signaturen.length > 1 ? `<p class="klein" style="margin:4px 0">Signatur: <select id="eSignatur">${offen.signaturen.map((s) => `<option value="${s.id}" ${s.standard ? 'selected' : ''}>${esc(s.bezeichnung)}</option>`).join('')}</select></p>` : ''}
       <p style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0"><button id="eTestmail">Testmail an ${esc(offen.postfach.email)}</button> <button class="primar" id="eSenden" ${sendeSperre || geplantOffen ? `disabled title="${sendeSperre || 'Es ist schon ein Versand geplant'}"` : ''}>Jetzt versenden</button> <button id="eSpaeter" ${sendeSperre || geplantOffen ? 'disabled' : ''} title="Zeitpunkt wählen, dann geht die Aussendung automatisch raus">🕒 Später versenden</button><span id="eSendeSperre" hidden>${sendeSperre ? 1 : ''}</span>${sendeSperre ? ` <span class="klein fehler" style="align-self:center">${sendeSperre}</span>` : ''} <span id="eVersandStatus" class="klein" style="align-self:center"></span></p>
       <p id="ePlanBox" style="display:none;gap:6px;flex-wrap:wrap;align-items:center;margin:4px 0"><input type="datetime-local" id="eZeit" value="${lokalWert(morgenNeun())}"> <button class="primar" id="ePlanen">Versand planen</button> <span class="klein">Geht zur gewählten Zeit an die ausgewählten Redaktionen. Bis dahin kannst du verschieben oder aufheben.</span></p>
@@ -1569,7 +1571,7 @@ $('entwurf').addEventListener('click', async (e) => {
       const pool = poolAuswahl();
       if (!wahl.length && pool.length) {
         const ueber = pool.filter((id) => poolUeberGrenze(poolDaten?.kandidaten.find((k) => k.kontakt_id === id))).length;
-        if (!confirm(`„${$('eTitel').value}“ jetzt an ${pool.length} Redaktionen aus dem Pool verschicken, von ${offen.postfach.email}?${ueber ? `\n\n⚠ ${ueber} davon haben die Obergrenze schon erreicht.` : ''}\n\nDas lässt sich nicht rückgängig machen.`)) return;
+        if (!confirm(`„${$('eTitel').value}“ jetzt an ${pool.length} Redaktionen aus euren Verteilern verschicken, von ${offen.postfach.email}?${ueber ? `\n\n⚠ ${ueber} davon haben die Obergrenze schon erreicht.` : ''}\n\nDas lässt sich nicht rückgängig machen.`)) return;
         t.disabled = true; $('eVersandStatus').textContent = 'Bereitet den Versand vor …';
         try { const r0 = await versandAufruf({ aktion: 'pool_starten', variante_id: offen.v.id, kontakt_ids: pool, signatur_id: $('eSignatur')?.value || null }); ids = r0.versand_ids; }
         catch (x) { $('eVersandStatus').innerHTML = '<span class="fehler">' + esc(x.message) + '</span>'; t.disabled = false; return; }
@@ -1792,65 +1794,68 @@ async function postfachLaden(org) {
   $('pfStatus').innerHTML = !p ? (g ? 'Für diesen Bezirk ist noch kein Postfach eingerichtet.' : 'Noch kein Postfach eingerichtet.') : p.letzter_fehler ? '<span class="fehler">Anmeldung fehlgeschlagen: ' + esc(p.letzter_fehler) + '</span>'
     : p.geprueft_am ? '✓ Anmeldung klappt (geprüft ' + zeit(p.geprueft_am) + ').' : 'Gespeichert, noch nicht geprüft.';
 }
-// ---------- Empfänger aus dem Pool: KI schlägt vor, man hakt ab ----------
-let poolDaten = null;
+// ---------- Empfänger: die eigenen Verteiler der Einheit (plus „Partei intern“) ----------
+let poolDaten = null, poolListen = new Set(), poolAus = new Set();
 const poolUeberGrenze = (k) => k && poolDaten && (k.heute >= poolDaten.grenze.max_tag || k.woche >= poolDaten.grenze.max_woche);
-async function poolLaden(neu) {
+const poolOrg = () => offen?.v?.organisation_id || $('einheit').value;
+async function poolLaden() {
   const vid = offen.v.id;
   try {
-    const d = await ki({ aktion: 'empfaenger', variante_id: vid, wunsch: neu ? 'neu' : undefined });
+    const { data, error } = await sb.rpc('verteiler_empfaenger', { p_org: poolOrg(), p_variante: vid });
+    if (error) throw new Error(error.message);
     if (!offen || offen.v.id !== vid || !$('ePool')) return;
-    poolDaten = d; poolZeichnen();
+    poolDaten = data; poolAus = new Set();
+    const std = data.listen.filter((l) => l.standard);
+    poolListen = new Set((std.length ? std : data.listen).map((l) => l.id));
+    poolZeichnen();
   } catch (x) { if ($('ePool')) $('ePool').innerHTML = `<span class="fehler">${esc(x.message)}</span> <button data-pool-neu>Nochmal</button>`; }
 }
 function poolZeichnen() {
-  const d = poolDaten, k = new Map(d.kandidaten.map((x) => [x.kontakt_id, x])), gezeigt = new Set();
-  const zeile = (id, an, grund) => {
-    const x = k.get(id); if (!x || !x.ok || gezeigt.has(id)) return ''; gezeigt.add(id);
-    const ueber = poolUeberGrenze(x);
-    return `<label style="display:flex;gap:6px;align-items:baseline;padding:2px 0"><input type="checkbox" data-pool-wahl="${id}" ${an && !ueber ? 'checked' : ''}>
-      <span>${x.stern ? '⭐ ' : ''}<b>${esc(x.medium || x.email || 'Redaktion')}</b>${x.ressort ? ' · ' + esc(x.ressort) : ''}${x.name ? ' · ' + esc(x.name) : ''}${x.email ? ` <span class="klein">${esc(x.email)}</span>` : ''}
-      ${ueber ? ` <span class="chip" style="background:#fff3cd;color:#7a5b00" title="Obergrenze: ${d.grenze.max_tag} pro Tag, ${d.grenze.max_woche} pro Woche (KPÖ-weit)">⚠ schon ${x.heute}× heute / ${x.woche}× diese Woche</span>` : x.woche ? ` <span class="klein">(${x.woche}× diese Woche)</span>` : ''}
-      ${grund ? `<br><span class="klein"><i>${esc(grund)}</i></span>` : ''}</span></label>`;
-  };
-  const gruppe = (titel, hilfe, inhalt, offen0 = true) => inhalt ? `<details ${offen0 ? 'open' : ''} style="margin:6px 0"><summary><b>${titel}</b> <span class="klein">${hilfe}</span></summary><div style="margin:4px 0 0 4px">${inhalt}</div></details>` : '';
-  const v = d.vorschlag;
-  const gr = v.gruende || {}, nachMedium = (ids) => [...ids].sort((a, b) => ((k.get(a)?.stern ? '0' : '1') + (k.get(a)?.medium || '')).localeCompare((k.get(b)?.stern ? '0' : '1') + (k.get(b)?.medium || ''), 'de'));
-  const kern = nachMedium(v.kern).map((id) => zeile(id, true, gr[id])).join(''), empf = nachMedium(v.empfohlen).map((id) => zeile(id, true, gr[id])).join('');
-  const gm = new Map(v.grenzfall.map((g) => [g.id, g.grund])), grenz = nachMedium([...gm.keys()]).map((id) => zeile(id, false, gm.get(id))).join('');
-  const RN = { lokales: 'Lokales', politik: 'Politik', wirtschaft: 'Wirtschaft', soziales: 'Soziales', wohnen_umwelt: 'Wohnen/Umwelt', kultur_bildung: 'Kultur/Bildung', international: 'International' };
+  const d = poolDaten, org = poolOrg();
   poolIntern = d.kandidaten.filter((x) => x.intern && x.ok).map((x) => x.kontakt_id);
-  const rest = d.kandidaten.filter((x) => x.ok && !x.intern && !gezeigt.has(x.kontakt_id));
-  const nicht = d.kandidaten.filter((x) => !x.ok);
-  $('ePool').innerHTML = `${d.ki_fehlt ? `<div class="warn" style="background:#fff3cd;color:#7a5b00;margin:0 0 6px">Die KI ist gerade nicht erreichbar – das Thema wurde nach Stichworten erkannt, die Auswahl folgt denselben festen Regeln. Bitte kurz drüberschauen. <a href="#" data-pool-neu>KI nochmal versuchen</a></div>` : ''}
-    <p style="margin:4px 0"><b id="ePoolZahl"></b> <span class="klein">· ${v.kern.length} sicher, ${v.empfohlen.length} mit guter Chance${v.grenzfall.length ? `, ${v.grenzfall.length} Grenzfälle nicht angehakt` : ''}</span></p>
-    ${v.thema ? `<p class="klein" style="margin:0 0 6px"><b>Thema:</b> ${v.thema.ressorts.map((r) => esc(RN[r] || r)).join(' + ')}${v.thema.gross ? ' · <b>über euer Gebiet hinaus wichtig</b>' : ''}${v.einschaetzung ? ' – ' + esc(v.einschaetzung) : ''}</p>` : v.einschaetzung ? `<p class="klein" style="margin:0 0 6px"><b>Warum diese Auswahl:</b> ${esc(v.einschaetzung)}</p>` : ''}
-    <details id="ePoolListe" ${poolListeOffen ? 'open' : ''} style="margin:6px 0"><summary class="klein" style="cursor:pointer">Empfänger ansehen und ändern</summary>
-    ${gruppe('Kern', '– bringen das sicher', kern)}${gruppe('Empfohlen', '– gute Chance', empf)}${gruppe('Grenzfälle', '– nur wenn ihr wollt', grenz, false)}
-    <details style="margin:6px 0"><summary class="klein">Weitere aus dem Pool hinzufügen (${rest.length})</summary>
-      <input id="ePoolSuche" placeholder="Medium oder Ressort suchen …" style="width:100%;margin:4px 0"><div id="ePoolRest"></div></details>
-    ${nicht.length ? `<p class="klein" style="margin:2px 0">Nicht dabei: ${nicht.length} (${[...new Set(nicht.map((x) => x.grund))].map(esc).join(', ')})</p>` : ''}
-    <a href="#" class="klein" data-pool-neu>KI neu vorschlagen lassen</a></details>
-    ${poolIntern.length ? `<label style="display:flex;gap:6px;align-items:baseline;margin:8px 0"><input type="checkbox" id="ePoolIntern"> <span><b>Partei intern mitschicken</b> <span class="klein">– alle ${poolIntern.length} KPÖ-Medien und -Leute</span></span></label>` : ''}`;
+  const internBox = poolIntern.length ? `<label style="display:flex;gap:6px;align-items:baseline;margin:8px 0"><input type="checkbox" id="ePoolIntern"> <span><b>Partei intern mitschicken</b> <span class="klein">– alle ${poolIntern.length} KPÖ-Medien und -Leute</span></span></label>` : '';
+  if (!d.listen.length) {
+    $('ePool').innerHTML = `<div class="hinweisbox" style="display:block;margin:4px 0">📋 <b>Ihr habt noch keinen Verteiler.</b> Verschickt wird nur an Redaktionen, die ihr selbst ausgewählt habt.
+      ${adminOrgs.has(org) ? '<br><button data-zu-verteiler style="margin-top:6px">Verteiler in 2 Minuten anlegen</button> <span class="klein">– die App schlägt die passenden Redaktionen für euer Gebiet vor, ihr hakt ab.</span>' : '<br><span class="klein">Bitte eure Admins, unter „Kontakte“ einen Verteiler anzulegen.</span>'}</div>${internBox}`;
+    poolZaehlen(); return;
+  }
+  const drin = d.kandidaten.filter((x) => !x.intern && x.listen.some((l) => poolListen.has(l)));
+  const gut = drin.filter((x) => x.ok), nicht = drin.filter((x) => !x.ok);
+  const zeile = (x) => {
+    const ueber = poolUeberGrenze(x);
+    return `<label style="display:flex;gap:6px;align-items:baseline;padding:2px 0"><input type="checkbox" data-pool-wahl="${x.kontakt_id}" ${!poolAus.has(x.kontakt_id) && !ueber ? 'checked' : ''}>
+      <span><b>${esc(x.medium || x.email || 'Redaktion')}</b>${x.ressort ? ' · ' + esc(x.ressort) : ''}${x.name ? ' · ' + esc(x.name) : ''}${x.email ? ` <span class="klein">${esc(x.email)}</span>` : ''}
+      ${ueber ? ` <span class="chip" style="background:#fff3cd;color:#7a5b00" title="Obergrenze: ${d.grenze.max_tag} pro Tag, ${d.grenze.max_woche} pro Woche (KPÖ-weit)">⚠ schon ${x.heute}× heute / ${x.woche}× diese Woche</span>` : x.woche ? ` <span class="klein">(${x.woche}× diese Woche)</span>` : ''}</span></label>`;
+  };
+  $('ePool').innerHTML = `<p style="margin:4px 0"><b>An welche Verteiler?</b></p>
+    <div style="display:flex;gap:6px 14px;flex-wrap:wrap">${d.listen.map((l) => `<label><input type="checkbox" data-pool-liste="${l.id}" ${poolListen.has(l.id) ? 'checked' : ''}> <b>${esc(l.name)}</b> <span class="klein">(${l.anzahl})</span></label>`).join('')}</div>
+    <p style="margin:6px 0 2px"><b id="ePoolZahl"></b></p>
+    <details id="ePoolListe" ${poolListeOffen ? 'open' : ''} style="margin:4px 0"><summary class="klein" style="cursor:pointer">Empfänger ansehen und einzeln abwählen</summary>
+      <div style="margin:4px 0 0 4px;max-height:420px;overflow:auto">${gut.map(zeile).join('') || '<span class="klein">In den gewählten Verteilern ist niemand, der diese Aussendung bekommen kann.</span>'}</div>
+      ${nicht.length ? `<p class="klein" style="margin:4px 0">Nicht dabei: ${nicht.length} (${[...new Set(nicht.map((x) => x.grund))].map(esc).join(', ')})</p>` : ''}
+      ${adminOrgs.has(org) ? '<p class="klein" style="margin:4px 0">Jemand fehlt? Unter <a href="#" data-zu-verteiler>Kontakte → Verteiler</a> ergänzen.</p>' : ''}</details>
+    ${internBox}`;
   $('ePoolListe')?.addEventListener('toggle', (ev) => { poolListeOffen = ev.target.open; });
   poolZaehlen();
 }
 let poolIntern = [], poolListeOffen = false;
-// gewählte Kontakte: angehakte plus – wenn eingeschaltet – alle partei-internen
+// gewählte Kontakte: angehakte aus den gewählten Verteilern plus – wenn eingeschaltet – alle partei-internen
 const poolAuswahl = () => [...new Set([...document.querySelectorAll('[data-pool-wahl]:checked')].map((c) => c.dataset.poolWahl).concat($('ePoolIntern')?.checked ? poolIntern : []))];
 function poolZaehlen() {
   const n = poolAuswahl().length;
   if ($('ePoolZahl')) $('ePoolZahl').textContent = `${n} Redaktionen ausgewählt`;
   if ($('eSenden') && !$('eSendeSperre')?.textContent) $('eSenden').textContent = n ? `An ${n} Redaktionen versenden` : 'Jetzt versenden';
 }
-$('entwurf').addEventListener('change', (e) => { if (e.target.dataset.poolWahl) { document.querySelectorAll(`[data-pool-wahl="${e.target.dataset.poolWahl}"]`).forEach((c) => c.checked = e.target.checked); poolZaehlen(); } if (e.target.dataset.vtWahl || e.target.id === 'ePoolIntern') poolZaehlen(); });
-$('entwurf').addEventListener('input', (e) => {
-  if (e.target.id !== 'ePoolSuche' || !poolDaten) return;
-  const q = e.target.value.trim().toLowerCase(), schon = new Set([...document.querySelectorAll('#ePool [data-pool-wahl]')].filter((c) => !c.closest('#ePoolRest')).map((c) => c.dataset.poolWahl));
-  const treffer = q.length < 2 ? [] : poolDaten.kandidaten.filter((x) => x.ok && !x.intern && !schon.has(x.kontakt_id) && [x.medium, x.name, x.email, x.ressort].some((y) => String(y || '').toLowerCase().includes(q))).slice(0, 15);
-  $('ePoolRest').innerHTML = treffer.map((x) => `<label style="display:flex;gap:6px;padding:2px 0"><input type="checkbox" data-pool-wahl="${x.kontakt_id}"> <span><b>${esc(x.medium || x.email || 'Redaktion')}</b>${x.ressort ? ' · ' + esc(x.ressort) : ''}${x.name ? ' · ' + esc(x.name) : ''}${x.email ? ` <span class="klein">${esc(x.email)}</span>` : ''}</span></label>`).join('') || (q.length >= 2 ? '<span class="klein">Nichts gefunden. Neue Kontakte im Tab „Medienkontakte“ anlegen.</span>' : '');
+$('entwurf').addEventListener('change', (e) => {
+  const t = e.target;
+  if (t.dataset.poolWahl) { if (t.checked) poolAus.delete(t.dataset.poolWahl); else poolAus.add(t.dataset.poolWahl); poolZaehlen(); }
+  if (t.dataset.poolListe) { if (t.checked) poolListen.add(t.dataset.poolListe); else poolListen.delete(t.dataset.poolListe); poolZeichnen(); }
+  if (t.dataset.vtWahl || t.id === 'ePoolIntern') poolZaehlen();
 });
-$('entwurf').addEventListener('click', (e) => { if (e.target.dataset.poolNeu !== undefined) { e.preventDefault(); $('ePool').textContent = 'KI sucht neu …'; poolLaden(true); } });
+$('entwurf').addEventListener('click', (e) => {
+  if (e.target.dataset.poolNeu !== undefined) { e.preventDefault(); $('ePool').textContent = 'Lädt eure Verteiler …'; poolLaden(); }
+  if (e.target.closest('[data-zu-verteiler]')) { e.preventDefault(); vtSpringen = true; tabZeigen('kontakte'); }
+});
 const websiteBox = (id) => `<div class="warn" style="margin-top:8px">🌐 <b>Schon auf die Website hochgeladen?</b> Das vergisst man leicht – bitte gleich erledigen. <button data-website="${id}">Ja, ist online</button></div>`;
 document.addEventListener('click', async (e) => {
   const b = e.target.closest && e.target.closest('[data-website]'); if (!b) return;
@@ -2506,6 +2511,142 @@ $('ebInhalt').addEventListener('click', async (e) => {
   ebenenLaden(org);
 });
 
+// ================= Verteiler je Einheit =================
+// Eigene Verteiler: Admins bearbeiten, Redaktion wählt beim Versand. Verteiler der Einheiten darunter: nur lesen.
+let vtDaten = [], vtSpringen = false, vtVorschlagDaten = null;
+const VT_ST = { kern: 'Passt sicher', empfohlen: 'Gute Chance', grenzfall: 'Grenzfälle – nur wenn ihr wollt' };
+async function verteilerLaden() {
+  const org = $('einheit').value, box = $('vtBereich'); if (!box) return;
+  box.innerHTML = '<div class="karte klein">Lädt die Verteiler …</div>';
+  const { data, error } = await sb.rpc('verteiler_uebersicht', { p_org: org });
+  if (error) { box.innerHTML = '<div class="karte fehler">' + esc(error.message) + '</div>'; return; }
+  vtDaten = data || [];
+  const eigen = vtDaten.filter((l) => l.eigen), unten = vtDaten.filter((l) => !l.eigen), darf = adminOrgs.has(org);
+  const zeile = (l) => `<tr><td style="padding:4px 8px"><b>${esc(l.name)}</b>${!l.eigen ? ` <span class="klein">· ${esc(l.einheit)}</span>` : ''}${l.eigen && l.standard ? ' <span class="chip hg" title="Beim Versand automatisch angehakt">Standard</span>' : ''}${l.neue_vorschlaege ? ` <a href="#" class="chip" style="background:#fff3cd;color:#7a5b00;text-decoration:none" data-vt-vorschlag="${l.id}">${l.neue_vorschlaege} neue Vorschläge</a>` : ''}</td>
+    <td style="padding:4px 8px" class="klein">${l.anzahl} Adressen${l.versendbar < l.anzahl ? `, ${l.versendbar} versendbar` : ''}</td>
+    <td style="padding:4px 8px;white-space:nowrap"><button data-vt-oeffnen="${l.id}">Öffnen</button>${l.darf ? ` <button data-vt-vorschlag="${l.id}">Vorschläge</button> <button data-vt-upload="${l.id}">Hochladen</button> <button data-vt-mehr="${l.id}" title="Umbenennen, Standard, Löschen">⋯</button>` : ''}</td></tr>`;
+  box.innerHTML = `<div class="karte">
+    <div class="zeile"><h2 style="margin:0">Verteiler</h2>${darf ? '<button data-vt-neu>+ Neuer Verteiler</button>' : ''}</div>
+    <p class="klein" style="margin:4px 0 8px">Aussendungen gehen nur an Adressen in euren Verteilern. Die App schlägt passende Redaktionen vor – was reinkommt, entscheidet ihr.</p>
+    ${!eigen.length ? `<div class="hinweisbox" style="display:block;margin:6px 0">📋 <b>Noch kein Verteiler für ${esc(einheiten.find((o) => o.id === org)?.name || 'diese Einheit')}.</b>
+      ${darf ? `<br>Am schnellsten: <button class="primar" data-vt-start>Verteiler in 2 Minuten anlegen</button> – die App schlägt die passenden Redaktionen für euer Gebiet vor, ihr hakt ab. Oder eine bestehende Liste <button data-vt-start-upload>hochladen</button>.` : '<br>Anlegen können das nur die Admins eurer Einheit.'}</div>` : `<table style="border-collapse:collapse;width:100%">${eigen.map(zeile).join('')}</table>`}
+    ${unten.length ? `<details style="margin-top:10px"><summary><b>Verteiler der Einheiten darunter (${unten.length})</b> <span class="klein">– nur lesen</span></summary><table style="border-collapse:collapse;width:100%">${unten.map(zeile).join('')}</table></details>` : ''}
+    <div id="vtDetail"></div><div id="vtStatus" class="klein" role="status"></div></div>`;
+  if (vtSpringen) { vtSpringen = false; box.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+}
+const vtListe = (id) => vtDaten.find((l) => l.id === id);
+async function vtNeu(name) {
+  const org = $('einheit').value;
+  const { data, error } = await sb.from('verteiler_liste').insert({ organisation_id: org, name, standard: !vtDaten.some((l) => l.eigen) }).select('id').single();
+  if (error) { $('vtStatus').innerHTML = '<span class="fehler">' + esc(error.message.includes('duplicate') ? 'Einen Verteiler mit diesem Namen gibt es schon.' : error.message) + '</span>'; return null; }
+  await verteilerLaden(); return data.id;
+}
+async function vtOeffnen(id) {
+  const l = vtListe(id), box = $('vtDetail'); if (!l) return;
+  box.innerHTML = '<p class="klein">Lädt …</p>';
+  const { data, error } = await sb.rpc('verteiler_eintraege', { p_liste: id });
+  if (error) { box.innerHTML = '<p class="fehler">' + esc(error.message) + '</p>'; return; }
+  const zust = (z) => z ? `<span class="chip" style="background:#fdecea;color:#8a1c12">${esc(z)}</span>` : '';
+  box.innerHTML = `<div style="border-top:1px solid var(--ln);margin-top:10px;padding-top:8px">
+    <div class="zeile"><h3 style="margin:0">${esc(l.name)} <span class="klein" style="font-weight:normal">· ${data.length} Adressen${!l.eigen ? ' · ' + esc(l.einheit) + ' (nur lesen)' : ''}</span></h3><button data-vt-zu>Schließen</button></div>
+    ${l.darf ? `<p style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0"><input id="vtSuche" placeholder="Aus dem Pool hinzufügen: Medium, Name oder Mail …" style="flex:1;min-width:240px"></p><div id="vtTreffer"></div>` : ''}
+    <input id="vtFilter" placeholder="In diesem Verteiler suchen …" style="width:100%;margin:4px 0">
+    <div style="max-height:480px;overflow:auto"><table style="border-collapse:collapse;width:100%;font-size:14px" id="vtTabelle">${data.map((k) => `<tr data-vt-zeile="${esc([k.medium, k.name, k.email, k.ressort].join(' ').toLowerCase())}">
+      <td style="padding:3px 6px"><b>${esc(k.medium || '–')}</b>${k.ressort ? ' <span class="klein">· ' + esc(k.ressort) + '</span>' : ''}</td>
+      <td style="padding:3px 6px" class="klein">${esc(k.name || '')}${k.email ? ' <span style="opacity:.7">' + esc(k.email) + '</span>' : ''} ${zust(k.zustand)}</td>
+      <td style="padding:3px 6px;white-space:nowrap" class="klein">${l.darf && k.art === 'person' ? `<label title="Persönliche Adresse darf den Einheiten unter euch vorgeschlagen werden"><input type="checkbox" data-vt-teilen="${k.kontakt_id}" ${k.teilen ? 'checked' : ''}> teilen</label>` : ''}
+        ${l.darf ? ` <button data-vt-raus="${k.kontakt_id}" title="Aus diesem Verteiler nehmen (bleibt im Pool)">✕</button>` : ''}</td></tr>`).join('')}</table></div></div>`;
+  box.dataset.liste = id;
+}
+async function vtVorschlag(id, start) {
+  const l = vtListe(id), box = $('vtDetail'); if (!l) return;
+  box.innerHTML = '<p class="klein">Sucht passende Redaktionen für euer Gebiet …</p>'; box.dataset.liste = id;
+  const { data, error } = await sb.rpc('verteiler_vorschlag', { p_liste: id });
+  if (error) { box.innerHTML = '<p class="fehler">' + esc(error.message) + '</p>'; return; }
+  vtVorschlagDaten = data || [];
+  const gruppe = (st) => { const xs = vtVorschlagDaten.filter((x) => x.stufe === st); return xs.length ? `<details ${st !== 'grenzfall' ? 'open' : ''} style="margin:6px 0"><summary><b>${VT_ST[st]}</b> <span class="klein">(${xs.length})</span></summary>
+    ${xs.map((x) => `<label style="display:flex;gap:6px;align-items:baseline;padding:2px 0"><input type="checkbox" data-vt-nimm="${x.kontakt_id}" ${st !== 'grenzfall' ? 'checked' : ''}>
+      <span><b>${esc(x.medium || x.email)}</b>${x.ressort ? ' · ' + esc(x.ressort) : ''}${x.name ? ' · ' + esc(x.name) : ''} <span class="klein">${esc(x.email)}</span>${x.neu ? ' <span class="chip" style="background:#fff3cd;color:#7a5b00">neu</span>' : ''}
+      ${x.grund ? `<br><span class="klein"><i>${esc(x.grund)}</i></span>` : ''}</span></label>`).join('')}</details>` : ''; };
+  box.innerHTML = `<div style="border-top:1px solid var(--ln);margin-top:10px;padding-top:8px">
+    <div class="zeile"><h3 style="margin:0">Vorschläge für „${esc(l.name)}“</h3><button data-vt-zu>Schließen</button></div>
+    ${vtVorschlagDaten.length ? `<p class="klein" style="margin:4px 0">${start ? 'Das sind die Redaktionen, die für euer Gebiet zuständig sind. ' : ''}Sicher passende und gute Chancen sind schon angehakt, Grenzfälle nicht. Abhaken, was nicht passt – dann übernehmen.</p>
+      ${gruppe('kern')}${gruppe('empfohlen')}${gruppe('grenzfall')}
+      <p style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:8px 0"><button class="primar" data-vt-uebernehmen="${id}">Angehakte übernehmen</button>
+        <label class="klein"><input type="checkbox" id="vtAblehnen"> nicht angehakte nicht mehr vorschlagen</label> <span class="klein" id="vtZahl"></span></p>`
+      : '<p class="klein">Keine neuen Vorschläge – alles Passende aus dem Pool ist schon drin oder wurde abgelehnt.</p>'}</div>`;
+  vtNimmZaehlen();
+}
+function vtNimmZaehlen() { const n = document.querySelectorAll('[data-vt-nimm]:checked').length; if ($('vtZahl')) $('vtZahl').textContent = n + ' angehakt'; }
+function vtUpload(id) {
+  piZiel = id; piOeffnen();
+  $('mkImport').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+$('vtBereich').addEventListener('click', async (e) => {
+  const b = e.target.closest('button, a'); if (!b) return;
+  const d = b.dataset, st = (t) => { $('vtStatus').innerHTML = t; };
+  if (d.vtNeu !== undefined) { const n = prompt('Name des neuen Verteilers (z. B. „Lokalmedien“ oder „Fachmedien Wohnen“):'); if (n?.trim()) { const id = await vtNeu(n.trim()); if (id) vtVorschlag(id); } }
+  else if (d.vtStart !== undefined || d.vtStartUpload !== undefined) {
+    const name = einheiten.find((o) => o.id === $('einheit').value)?.name?.replace(/^KPÖ\s+/, '') || 'Standard';
+    const id = await vtNeu(name.length > 60 ? 'Standard' : name); if (!id) return;
+    if (d.vtStart !== undefined) vtVorschlag(id, true); else vtUpload(id);
+  }
+  else if (d.vtOeffnen) vtOeffnen(d.vtOeffnen);
+  else if (d.vtVorschlag) { e.preventDefault(); vtVorschlag(d.vtVorschlag); }
+  else if (d.vtUpload) vtUpload(d.vtUpload);
+  else if (d.vtZu !== undefined) $('vtDetail').innerHTML = '';
+  else if (d.vtMehr) {
+    const l = vtListe(d.vtMehr);
+    const w = prompt(`„${l.name}“ – was tun?\n1 = umbenennen\n2 = ${l.standard ? 'beim Versand NICHT mehr automatisch anhaken' : 'beim Versand automatisch anhaken (Standard)'}\n3 = Verteiler löschen`, '1');
+    if (w === '1') { const n = prompt('Neuer Name:', l.name); if (n?.trim()) { const { error } = await sb.from('verteiler_liste').update({ name: n.trim(), geaendert_am: new Date().toISOString() }).eq('id', l.id); if (error) st('<span class="fehler">' + esc(error.message) + '</span>'); } }
+    else if (w === '2') await sb.from('verteiler_liste').update({ standard: !l.standard }).eq('id', l.id);
+    else if (w === '3') {
+      if (!confirm(`Verteiler „${l.name}“ mit ${l.anzahl} Adressen löschen?\n\nDie Adressen bleiben im Pool, nur diese Liste ist weg. Das lässt sich nicht rückgängig machen.`)) return;
+      const { error } = await sb.from('verteiler_liste').delete().eq('id', l.id); if (error) { st('<span class="fehler">' + esc(error.message) + '</span>'); return; }
+    } else return;
+    await verteilerLaden();
+  }
+  else if (d.vtUebernehmen) {
+    b.disabled = true;
+    const an = [...document.querySelectorAll('[data-vt-nimm]')], nimm = an.filter((c) => c.checked).map((c) => c.dataset.vtNimm);
+    const weg = $('vtAblehnen')?.checked ? an.filter((c) => !c.checked).map((c) => c.dataset.vtNimm) : [];
+    const { data, error } = await sb.rpc('verteiler_uebernehmen', { p_liste: d.vtUebernehmen, p_kontakte: nimm, p_ablehnen: weg });
+    if (error) { b.disabled = false; st('<span class="fehler">' + esc(error.message) + '</span>'); return; }
+    await verteilerLaden();
+    st(`✓ ${data.aufgenommen} Adressen aufgenommen${data.abgelehnt ? `, ${data.abgelehnt} werden nicht mehr vorgeschlagen` : ''}.`);
+  }
+  else if (d.vtRaus) {
+    const id = $('vtDetail').dataset.liste;
+    const { error } = await sb.from('verteiler_eintrag').delete().eq('liste_id', id).eq('kontakt_id', d.vtRaus);
+    if (error) { st('<span class="fehler">' + esc(error.message) + '</span>'); return; }
+    b.closest('tr').remove(); st('Aus dem Verteiler genommen (bleibt im Pool).'); verteilerLadenLeise();
+  }
+  else if (d.vtDazu) {
+    const id = $('vtDetail').dataset.liste;
+    const { error } = await sb.from('verteiler_eintrag').insert({ liste_id: id, kontakt_id: d.vtDazu, quelle: 'hand' });
+    if (error) { st('<span class="fehler">' + esc(error.message.includes('duplicate') ? 'Ist schon drin.' : error.message) + '</span>'); return; }
+    await verteilerLadenLeise(); vtOeffnen(id); st('Hinzugefügt.');
+  }
+});
+async function verteilerLadenLeise() { const { data } = await sb.rpc('verteiler_uebersicht', { p_org: $('einheit').value }); if (data) vtDaten = data; }
+$('vtBereich').addEventListener('change', async (e) => {
+  const t = e.target;
+  if (t.dataset.vtNimm) vtNimmZaehlen();
+  if (t.dataset.vtTeilen) {
+    const { error } = await sb.from('verteiler_eintrag').update({ teilen: t.checked }).eq('liste_id', $('vtDetail').dataset.liste).eq('kontakt_id', t.dataset.vtTeilen);
+    $('vtStatus').innerHTML = error ? '<span class="fehler">' + esc(error.message) + '</span>' : t.checked ? 'Wird den Einheiten unter euch vorgeschlagen.' : 'Wird nicht mehr weitergegeben.';
+  }
+});
+$('vtBereich').addEventListener('input', (e) => {
+  if (e.target.id === 'vtFilter') { const q = e.target.value.trim().toLowerCase(); document.querySelectorAll('#vtTabelle [data-vt-zeile]').forEach((r) => { r.hidden = q && !r.dataset.vtZeile.includes(q); }); }
+  if (e.target.id === 'vtSuche') {
+    const q = e.target.value.trim().toLowerCase();
+    const schon = new Set([...document.querySelectorAll('#vtTabelle [data-vt-raus]')].map((x) => x.dataset.vtRaus));
+    const tr = q.length < 2 ? [] : (mkDaten || []).filter((k) => k.aktiv && !schon.has(k.id) && [k.medium, k.name, k.email, k.ressort].some((y) => String(y || '').toLowerCase().includes(q))).slice(0, 12);
+    $('vtTreffer').innerHTML = tr.map((k) => `<div class="klein" style="padding:2px 0"><button data-vt-dazu="${k.id}">+</button> <b>${esc(k.medium || '–')}</b>${k.ressort ? ' · ' + esc(k.ressort) : ''} · ${esc(mkName(k) || '')} ${esc(k.email)}</div>`).join('') || (q.length >= 2 ? '<span class="klein">Nichts im Pool gefunden. Neue Adressen unten im Pool anlegen oder eine Liste hochladen.</span>' : '');
+  }
+});
+
 // ================= Medienkontakte (gemeinsamer Pool) =================
 const REICH = { bund: 'bundesweit', land: 'Land', region: 'Region', bezirk: 'Bezirk' };
 const LAND = { W: 'Wien', N: 'NÖ', O: 'OÖ', S: 'Salzburg', T: 'Tirol', V: 'Vorarlberg', K: 'Kärnten', St: 'Steiermark', B: 'Burgenland' };
@@ -2732,15 +2873,18 @@ const PI_FELDER = [
 const PI_LAND = [[/^w$|wien/i, 'W'], [/^n$|^nö$|nieder/i, 'N'], [/^o$|^oö$|ober/i, 'O'], [/^s$|salzburg/i, 'S'], [/^t$|tirol/i, 'T'], [/^v$|vorarlberg/i, 'V'], [/^k$|kärnten|kaernten/i, 'K'], [/^st$|steiermark/i, 'St'], [/^b$|burgenland/i, 'B']];
 const piLaender = (t) => [...new Set(String(t || '').split(/[,;/|+]|\bund\b/).map((x) => x.trim()).filter(Boolean).map((x) => (PI_LAND.find(([re]) => re.test(x)) || [])[1]).filter(Boolean))];
 const piReich = (t) => { t = String(t || '').toLowerCase(); return /bund|österreich|national|überregional/.test(t) ? 'bund' : /region/.test(t) ? 'region' : /bezirk|lokal|gemeinde|stadtteil/.test(t) ? 'bezirk' : /land/.test(t) ? 'land' : ''; };
-let piDaten = null;
-$('mkImportBtn').addEventListener('click', () => {
-  const box = $('mkImport'); box.hidden = !box.hidden; if (box.hidden) return;
+let piDaten = null, piZiel = null;
+$('mkImportBtn').addEventListener('click', () => { piZiel = null; const box = $('mkImport'); box.hidden = !box.hidden; if (!box.hidden) piOeffnen(); });
+function piOeffnen() {
+  const box = $('mkImport'); box.hidden = false;
   piDaten = null;
-  box.innerHTML = `<div class="zeile"><h3 style="margin:0">Kontakte aus CSV oder Excel übernehmen</h3><button data-pi-zu>Schließen</button></div>
+  const ziel = piZiel ? vtListe(piZiel) : null;
+  box.innerHTML = `<div class="zeile"><h3 style="margin:0">${ziel ? 'In den Verteiler „' + esc(ziel.name) + '“ hochladen' : 'Kontakte aus CSV oder Excel übernehmen'}</h3><button data-pi-zu>Schließen</button></div>
+    ${ziel ? '<p class="klein"><b>Alle Adressen aus der Datei kommen in diesen Verteiler.</b> Was es schon im Pool gibt, wird nur verknüpft. Neue Adressen sind nur für eure Einheit sichtbar (und für die Admins der Einheiten über euch).</p>' : ''}
     <p class="klein">Datei wählen, dann ordnet ihr die Spalten zu. Gleiche Mail-Adresse = gleicher Kontakt: Vorhandenes bleibt, nur leere Felder werden ergänzt. Medium, Reichweite, Bundesland und Bezirk erkennt die App selbst – auch bei Tippfehlern und anderen Schreibweisen. Was unklar bleibt, steht danach oben in der Prüfliste.</p>
     <p><input id="piDatei" type="file" accept=".csv,.xlsx,.xls,.ods,.txt"></p><div id="piMaske"></div><div id="piStatus" class="klein" role="status"></div>`;
   $('piDatei').addEventListener('change', piLesen);
-});
+}
 $('mkImport').addEventListener('click', (e) => { if (e.target.closest('[data-pi-zu]')) { $('mkImport').hidden = true; } });
 async function piLesen() {
   const datei = $('piDatei').files[0]; if (!datei) return;
@@ -2774,7 +2918,7 @@ async function piLesen() {
     $('piMaske').innerHTML = `<p class="klein">${zeilen.length} Zeilen gelesen${ohneKopf ? ' (keine Überschriften erkannt – Spalten nach Buchstaben)' : ''}. Ordnet zu, was in welcher Spalte steht:</p>
       <div style="display:grid;grid-template-columns:max-content 1fr;gap:6px 10px;align-items:center;max-width:640px">${PI_FELDER.map(([f, label]) => `<label for="pi_${f}">${label}</label>
         <select id="pi_${f}" data-pi-feld="${f}"><option value="-1">– nicht übernehmen –</option>${kopf.map((c, i) => `<option value="${i}" ${wahl[f] === i ? 'selected' : ''}>${esc(c)}${beispiel(i) ? ' – z. B. ' + esc(beispiel(i)) : ''}</option>`).join('')}</select>`).join('')}</div>
-      <p><label><input type="checkbox" id="piPrivat"> nur für ${esc(einheiten.find((o) => o.id === $('einheit').value)?.name || 'diese Einheit')} sichtbar (nicht im gemeinsamen Pool)</label></p>
+      <p><label><input type="checkbox" id="piPrivat" ${piZiel ? 'checked' : ''}> neue Adressen nur für ${esc(einheiten.find((o) => o.id === $('einheit').value)?.name || 'diese Einheit')} sichtbar (nicht im gemeinsamen Pool)</label></p>
       <div id="piVorschau"></div>
       <p><button class="primar" id="piLos" disabled>Übernehmen</button></p>`;
     $('piMaske').querySelectorAll('[data-pi-feld]').forEach((el) => el.addEventListener('change', piVorschau));
@@ -2805,14 +2949,17 @@ function piVorschau() {
 async function piUebernehmen() {
   const ks = [...new Map(piKontakte().filter((k) => k.email).map((k) => [k.email, k])).values()];
   $('piLos').disabled = true; $('piStatus').textContent = 'Übernimmt …';
-  let neu = 0, akt = 0, ung = 0;
+  let neu = 0, akt = 0, ung = 0, drin = 0, gesp = 0;
   try {
     for (let i = 0; i < ks.length; i += 500) {
-      const { data, error } = await sb.rpc('pool_import', { p_org: $('einheit').value, p_kontakte: ks.slice(i, i + 500), p_privat: $('piPrivat').checked });
+      const { data, error } = piZiel ? await sb.rpc('verteiler_import', { p_liste: piZiel, p_kontakte: ks.slice(i, i + 500), p_privat: $('piPrivat').checked })
+        : await sb.rpc('pool_import', { p_org: $('einheit').value, p_kontakte: ks.slice(i, i + 500), p_privat: $('piPrivat').checked });
       if (error) throw new Error(error.message);
-      neu += data.neu; akt += data.aktualisiert; ung += data.ungueltig;
+      neu += data.neu; akt += data.aktualisiert; ung += data.ungueltig; drin += data.in_liste || 0; gesp += data.gesperrt || 0;
     }
-    $('piStatus').innerHTML = `<b>Fertig:</b> ${neu} neu, ${akt} ergänzt${ung ? `, ${ung} ohne gültige Mail übersprungen` : ''}.${neu ? ' Medien und Schreibweisen sind schon vereinheitlicht – was unklar ist, steht oben in der Prüfliste.' : ''}`;
+    $('piStatus').innerHTML = piZiel ? `<b>Fertig:</b> ${drin} Adressen neu im Verteiler „${esc(vtListe(piZiel)?.name || '')}“ (${neu} davon waren noch nicht im Pool)${ung ? `, ${ung} ohne gültige Mail übersprungen` : ''}.${gesp ? ` <b>${gesp} bekommen trotzdem nichts</b> – abgemeldet, unzustellbar oder gesperrt (z. B. Kirchen- oder Rechtsaußen-Medien).` : ''}`
+      : `<b>Fertig:</b> ${neu} neu, ${akt} ergänzt${ung ? `, ${ung} ohne gültige Mail übersprungen` : ''}.${neu ? ' Medien und Schreibweisen sind schon vereinheitlicht – was unklar ist, steht oben in der Prüfliste.' : ''}`;
+    if (piZiel) verteilerLaden();
     $('piMaske').innerHTML = ''; $('piDatei').value = ''; piDaten = null;
     await kontakteLaden();
   } catch (x) { $('piStatus').innerHTML = '<span class="fehler">Fehler: ' + esc(x.message) + '</span>'; $('piLos').disabled = false; }
