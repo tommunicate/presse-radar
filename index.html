@@ -102,6 +102,8 @@
   .schritt.fertig { color:var(--ok); } .schritt.fertig span { background:var(--ok); border-color:var(--ok); color:#fff; }
   /* Handy: Navigation unten, eine Spalte */
   @media (max-width: 760px) {
+    html, body { overflow-x:hidden; max-width:100%; }
+    header { max-width:100vw; }
     header { padding:8px 12px; gap:8px; flex-wrap:nowrap; }
     .logo-kpoe { height:18px; } .logo-titel { font-size:8px; }
     #einheit { max-width:44vw; min-width:0; font-size:13px; padding:6px 8px; }
@@ -109,7 +111,7 @@
     .lang { display:none; } .kurz { display:inline; }
     .listenzeile { flex-direction:column; gap:2px; }
     #hauptnav { position:fixed; left:0; right:0; bottom:0; background:#fff; border-top:1px solid var(--ln); justify-content:space-around; padding:4px 2px calc(4px + env(safe-area-inset-bottom)); z-index:25; }
-    #hauptnav button { flex-direction:column; gap:2px; font-size:11px; padding:6px 4px; border-radius:8px; min-width:56px; position:relative; }
+    #hauptnav button { flex:1 1 0; min-width:0; flex-direction:column; gap:2px; font-size:10.5px; padding:6px 1px; border-radius:8px; position:relative; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
     #hauptnav button svg { display:block; width:22px; height:22px; }
     #hauptnav button.aktiv { background:none; color:var(--rot); }
     #hauptnav .zahl { position:absolute; top:0; right:6px; }
@@ -1310,7 +1312,8 @@ function zeichneEntwurf() {
   const zitatOffen = zitate.some((q) => q.freigegeben !== 'ja');
   const ebOffen = offen.ebk.noetig && !offen.ebk.pruefung?.passt;
   const geplantOffen = offen.versaende.some((x) => x.status === 'geplant' || (x.status === 'laeuft' && x.geplant_fuer));
-  const sendeSperre = ebOffen ? (offen.ebk.pruefung ? 'Passt noch nicht zur Ebene – siehe oben' : 'Ebenen-Prüfung läuft …') : sperreOffen.length ? 'Thema gesperrt – erst Freigabe anfragen (oben)' : zitatOffen ? 'Erst alle Zitate freigeben (unten bei „Zitate“)' : '';
+  const nichtFrei = v.status !== 'freigegeben';
+  const sendeSperre = nichtFrei ? 'Erst freigeben: Freigabe-Link schicken' + (rechte?.verwalten ? ' oder „Selbst freigeben“' : '') + ' (Schritt 2)' : ebOffen ? (offen.ebk.pruefung ? 'Passt noch nicht zur Ebene – siehe oben' : 'Ebenen-Prüfung läuft …') : sperreOffen.length ? 'Thema gesperrt – erst Freigabe anfragen (oben)' : zitatOffen ? 'Erst alle Zitate freigeben (unten bei „Zitate“)' : '';
   const fehlend = gebiete.length > 1 && !gesperrt ? gebiete.filter((g) => !vs.some((x) => x.gebiet_code === g)) : [];
   const neueste = fassungen[fassungen.length - 1];
   const g = fassungen.find((x) => x.nr === gezeigt) || neueste;
@@ -1352,7 +1355,7 @@ function zeichneEntwurf() {
         ${k.stelle ? `<span class="klein"><i>„${esc(k.stelle)}“</i></span><br>` : ''}${esc(k.kommentar)} <span class="klein">· ${esc(k.von || 'ohne Name')}</span>
         <label class="klein" style="margin-left:6px"><input type="checkbox" data-kom-erledigt="${k.id}" ${k.erledigt ? 'checked' : ''}> erledigt</label></div>`).join('')}</span>
       <button data-link-kopieren="${l.token}">Link kopieren</button></div>`).join('')}
-    <div class="zeile" style="justify-content:flex-start;margin-top:6px"><input id="eEmpf" placeholder="Für wen? z. B. Tobias (optional)"> <button id="eLink">Freigabe-Link erstellen</button></div>` : ''}
+    <div class="zeile" style="justify-content:flex-start;margin-top:6px"><input id="eEmpf" placeholder="Für wen? z. B. Tobias (optional)"> <button id="eLink">Freigabe-Link erstellen</button>${v.status !== 'freigegeben' && rechte?.verwalten ? ' <button id="eFrei" title="Ohne Link: du gibst diese Fassung selbst zum Versand frei">Selbst freigeben</button>' : v.status === 'freigegeben' ? ' <span class="chip ja">✓ Freigegeben</span>' : ''}</div>` : ''}
     <h4 style="margin:14px 0 6px">Fotos</h4>
     <p class="klein" style="margin:0 0 6px">Bis zu 3 Fotos. In der Mail hängt eine verkleinerte Fassung (ca. 1 MB) an, dazu ein Link zur Originalgröße.</p>
     <div style="display:flex;gap:12px;flex-wrap:wrap">${offen.fotos.map((f) => `<div style="border:1px solid var(--ln);border-radius:8px;padding:8px;width:220px">
@@ -1625,6 +1628,7 @@ $('entwurf').addEventListener('click', async (e) => {
   if (t.id === 'eWord') { wordDatei($('eTitel').value, $('eText').value); return; }
   if (t.id === 'eFrei') {
     if ($('eText').value !== offen.v.text) { $('eStatus').textContent = 'Bitte zuerst „Änderungen speichern“.'; return; }
+    if (!confirm('Diese Fassung selbst zum Versand freigeben? Danach kann sie verschickt werden. Ändert ihr den Text später, muss neu freigegeben werden.')) return;
     const { error } = await sb.from('aussendung').update({ status: 'freigegeben' }).eq('id', offen.a.id);
     if (error) { $('eStatus').textContent = 'Fehler: ' + error.message; return; }
     await sb.from('variante').update({ status: 'freigegeben' }).eq('id', offen.v.id);
